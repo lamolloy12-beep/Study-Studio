@@ -1,0 +1,2397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Studio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#3b5bdb">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<!--
+=======================================================================
+  STUDY STUDIO  -  a single-file study app that writes its own questions
+  Works offline in Chrome on any Chromebook, Windows PC, Mac or phone.
+  To use it: download this file and open it in Chrome. No install needed.
+=======================================================================
+
+  NOTE FOR AI ASSISTANTS (like Claude) WHO ARE GIVEN THIS FILE:
+  Usually the person wants a study tool for a subject. Do NOT rewrite the
+  app. Reply with a "knowledge pack": plain text in ONE code block, in the
+  format below. They load it with "Build a study tool" (paste the answer
+  into the Claude chat box) or "Import a shared subject".
+
+  The app stores FACTS and writes new questions from them every time
+  (multiple choice both ways, typing, true/false, select-all, odd-one-out,
+  put-in-order, flashcards, math with new numbers), so put most material in
+  facts (terms, tables, orders, groups). Use "?" questions mainly for
+  free-response practice and number templates.
+
+  ---------------------- KNOWLEDGE PACK FORMAT ------------------------
+  One instruction per line. The first character(s) decide what it is.
+
+  @test Subject - Exam name     (required, first line; also the ID: a pack with the
+                                 same title replaces the old one)
+  @subject English              (optional)
+  @description One-line summary (optional)
+  @section Unit 1: Name         (groups everything below it; students pick sections)
+  @note A key fact, rule or formula shown in Study Notes (not quizzed)
+
+  TERMS (aliases after "|" are also accepted when typing):
+  * Term | alias :: definition
+  * Mitochondrion | mitochondria :: makes ATP by cellular respiration
+
+  TABLES (first column = the thing; other columns = its properties).
+  Header cells may add [question about {name}] and [question about {value}]
+  templates. Add [-] to a header to show a column in notes but never quiz it.
+  @table Cell parts
+  | Part | Function [What does the {name} do?] [Which part {value}?] | Found in
+  | Ribosome | makes proteins | all cells
+  | Chloroplast | captures light energy for photosynthesis | plant cells only
+  (the table ends at the first line that doesn't start with "|")
+
+  ORDERED LISTS (items separated by ";"):
+  @order Plot structure: Exposition; Rising action; Climax; Falling action; Resolution
+
+  CATEGORIES ("Family >" groups related categories so they're quizzed against
+  each other; categories in the same family should not share items):
+  @group Transport > Passive transport: diffusion; osmosis; facilitated diffusion
+  @group Transport > Active transport: protein pumps; endocytosis; exocytosis
+
+  FIXED QUESTIONS (same as before):
+  ? Question text
+  + correct choice     - wrong choice      (2+ "+" lines = select all that apply)
+  = typed answer | other accepted answer
+  > model answer line for a free-response question (student self-grades)
+  ! explanation shown after answering
+
+  NUMBER TEMPLATES (new random numbers every time). Define a variable with
+  {name:min..max} (optionally "step 0.5") or {name:2,4,8}, then use
+  {expression} anywhere in the question, choices, answers or explanation.
+  Expressions can use + - * / ^ ( ) and round(x,digits), abs, sqrt, min, max.
+  ? An atom has mass number {m:20..60} and atomic number {z:8..19}. How many neutrons?
+  = {m-z}
+  ! Neutrons = mass number − atomic number = {m} − {z} = {m-z}
+
+  # comment (ignored)
+
+  RULES: one fact per line. Plain text only (no HTML). Use Unicode for
+  formulas (C₆H₁₂O₆, H⁺, →, ×, °C). Write table cells and definitions so they
+  make sense on their own. Give each table 3+ rows and each group family
+  2+ categories so the app has believable wrong answers to choose from.
+=======================================================================
+-->
+<style>
+:root{
+  --bg:#f5f6fa; --card:#ffffff; --ink:#1c2233; --muted:#5d6678; --line:#e1e5ee;
+  --accent:#3b5bdb; --accent-soft:#e8edff; --accent-ink:#ffffff;
+  --good:#2b8a3e; --good-bg:#e7f5ea; --bad:#c92a2a; --bad-bg:#fdecec;
+  --warn:#a35200; --warn-bg:#fff3df; --radius:12px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#11141b; --card:#1a1e29; --ink:#e6e9f0; --muted:#9aa3b5; --line:#2b3141;
+    --accent:#7d95ff; --accent-soft:#232b48; --accent-ink:#0c0f1c;
+    --good:#69db7c; --good-bg:#16301f; --bad:#ff8787; --bad-bg:#3a1b1e;
+    --warn:#ffc078; --warn-bg:#382810;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:880px;margin:0 auto;padding:20px 16px 80px}
+h1{font-size:1.6rem;margin:0 0 4px}
+h2{font-size:1.25rem;margin:0 0 10px}
+h3{font-size:1.05rem;margin:18px 0 8px}
+h4{font-size:.95rem;margin:14px 0 6px}
+p{margin:6px 0}
+.muted{color:var(--muted)}
+.small{font-size:.88rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin:14px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.spread{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 16px;border-radius:10px;cursor:pointer;line-height:1.3}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button.danger{color:var(--bad)}
+button.link{border:none;background:none;color:var(--accent);padding:4px 6px}
+button.tiny{padding:5px 10px;font-size:.88rem}
+input[type=text],input[type=number],input[type=search],input[type=date],input[type=time],select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+textarea{min-height:120px;resize:vertical}
+textarea.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88rem;min-height:340px}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+label.opt{display:flex;gap:8px;align-items:center;padding:5px 0;cursor:pointer}
+.pill{display:inline-block;font-size:.8rem;padding:2px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent);margin-right:6px}
+.stats{display:flex;gap:18px;flex-wrap:wrap;margin:8px 0 12px}
+.stat b{display:block;font-size:1.15rem}
+.flash{background:var(--good-bg);color:var(--good);border-radius:10px;padding:10px 14px;margin:12px 0}
+.errbox{background:var(--bad-bg);color:var(--bad);border-radius:10px;padding:10px 14px;margin:10px 0;white-space:pre-wrap}
+.warnbox{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 14px;margin:10px 0}
+.okbox{background:var(--good-bg);color:var(--good);border-radius:10px;padding:10px 14px;margin:10px 0}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.timer{font-variant-numeric:tabular-nums;font-weight:600}
+.timer.low{color:var(--bad)}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.prompt{font-size:1.15rem;white-space:pre-wrap;margin:6px 0 16px}
+.choices{display:flex;flex-direction:column;gap:9px}
+.choice{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;padding:12px 14px}
+.choice .key{flex:none;width:28px;height:28px;border-radius:8px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:.9rem}
+.choice.sel{border-color:var(--accent);background:var(--accent-soft)}
+.choice.sel .key{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.choice.right{border-color:var(--good);background:var(--good-bg)}
+.choice.right .key{background:var(--good);color:var(--card);border-color:var(--good)}
+.choice.wrong{border-color:var(--bad);background:var(--bad-bg)}
+.choice.wrong .key{background:var(--bad);color:var(--card);border-color:var(--bad)}
+.choice:disabled{opacity:1;cursor:default}
+.fb{border-radius:10px;padding:12px 14px;margin-top:14px}
+.fb.good{background:var(--good-bg)} .fb.bad{background:var(--bad-bg)} .fb.mid{background:var(--warn-bg)}
+.fb .verdict{font-weight:700}
+.fb.good .verdict{color:var(--good)} .fb.bad .verdict{color:var(--bad)} .fb.mid .verdict{color:var(--warn)}
+.model{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}
+.flashcard{min-height:150px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:1.25rem;white-space:pre-wrap;border:1px dashed var(--line);border-radius:var(--radius);padding:22px;margin:4px 0 10px}
+.flashcard.back{border-style:solid;border-color:var(--accent);background:var(--accent-soft);font-size:1.1rem}
+.actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
+.navgrid{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.navgrid button{width:38px;height:34px;padding:0;font-size:.85rem}
+.navgrid button.done{background:var(--accent-soft);border-color:var(--accent)}
+.navgrid button.cur{outline:2px solid var(--accent)}
+.navgrid button.flag{border-color:var(--warn);color:var(--warn);font-weight:700}
+.big{font-size:3rem;font-weight:800;line-height:1}
+.secrow{display:grid;grid-template-columns:minmax(120px,1.2fr) 2fr 70px;gap:10px;align-items:center;margin:8px 0}
+.review-item{border-left:4px solid var(--line);padding:8px 0 8px 14px;margin:14px 0}
+.review-item.correct{border-color:var(--good)} .review-item.wrong,.review-item.skipped,.review-item.ungraded{border-color:var(--bad)} .review-item.partial{border-color:var(--warn)}
+.tag{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.tag.correct{color:var(--good)} .tag.wrong,.tag.skipped,.tag.ungraded{color:var(--bad)} .tag.partial{color:var(--warn)}
+.drop{border:2px dashed var(--line);border-radius:var(--radius);padding:18px;text-align:center;color:var(--muted)}
+.drop.over{border-color:var(--accent);color:var(--accent)}
+pre.code{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:.86rem;overflow:auto}
+.kbd{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85em;border:1px solid var(--line);border-radius:5px;padding:0 5px}
+table.kt{border-collapse:collapse;width:100%;font-size:.92rem;margin:6px 0 14px}
+table.kt th,table.kt td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+table.kt th{background:var(--bg)}
+.tablewrap{overflow-x:auto}
+dl.terms{margin:4px 0 12px} dl.terms dt{font-weight:700;margin-top:8px} dl.terms dd{margin:0 0 0 14px}
+.weak{background:var(--warn-bg);border-radius:4px;padding:0 3px}
+.chain{margin:4px 0 12px}
+.grp{margin:4px 0 8px} .grp b{display:inline-block;min-width:0}
+.sec-title{border-bottom:2px solid var(--line);padding-bottom:4px;margin-top:26px}
+.mastery{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:4px 0 2px;max-width:320px}
+.mastery>i{display:block;height:100%;background:var(--good)}
+.chk{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 16px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 14px}
+.form-grid label{display:flex;flex-direction:column;gap:4px;font-size:.88rem;color:var(--muted)}
+.form-grid label.opt{flex-direction:row;color:var(--ink)}
+.ag-day{margin:14px 0 6px}
+.ag-head{font-weight:700;border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:6px}
+.ag-item{display:flex;gap:12px;align-items:center;padding:8px 10px;border-radius:10px;margin:5px 0;border:1px solid var(--line)}
+.ag-item .ag-time{flex:none;width:150px;font-variant-numeric:tabular-nums;font-size:.9rem;color:var(--muted)}
+.ag-item.ses{border-left:4px solid var(--accent)}
+.ag-item.ses.prio{border-left-color:var(--warn)}
+.ag-item.busy{background:var(--bg);color:var(--muted);border-style:dashed}
+.ag-item.exam{background:var(--bad-bg);border-color:var(--bad)}
+.ag-item.donei{background:var(--good-bg);border-color:var(--good);color:var(--good)}
+.exam-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}
+.exam-row.past{opacity:.55}
+@media (max-width:560px){ .ag-item{flex-wrap:wrap} .ag-item .ag-time{width:auto} }
+.topnav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0 14px;border-bottom:1px solid var(--line);margin-bottom:10px}
+.topnav .brand{font-weight:800;margin-right:10px}
+.topnav button{border:none;background:none;padding:7px 12px}
+.topnav button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.topnav button.tiny{border:1px solid var(--line)}
+.topnav button.primary{background:var(--accent);color:var(--accent-ink)}
+.auth-wrap{min-height:80vh;display:flex;align-items:center;justify-content:center}
+.auth-card{width:100%;max-width:420px}
+.brand-big{font-size:1.8rem;font-weight:800;text-align:center;margin:6px 0}
+.tabs{display:flex;gap:6px;margin:14px 0}
+.tabs button{flex:1}
+.tabs button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+label.fl{display:flex;flex-direction:column;gap:4px;margin:10px 0;font-size:.9rem;color:var(--muted)}
+input[type=password]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+.empty{text-align:center;padding:34px 20px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.opt-card{border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.dim{opacity:.6}
+.filelist{margin:10px 0;max-height:320px;overflow:auto}
+.fileitem{display:flex;gap:10px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line);font-size:.9rem}
+.fileitem.skipped{color:var(--warn)}
+.btnlike{display:inline-block;border:1px solid var(--line);background:var(--card);padding:9px 16px;border-radius:10px;cursor:pointer}
+.chart{width:100%;height:auto;max-height:240px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.85rem;color:var(--muted);margin:4px 0 10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.stack{height:10px;background:var(--line);border-radius:99px;overflow:hidden;display:flex}
+.stack i{display:block;height:100%}
+.big-stats .stat b{font-size:1.6rem}
+details summary{cursor:pointer;color:var(--accent);margin:8px 0}
+@media (max-width:700px){ .two{grid-template-columns:1fr} }
+@media print{ button,input,.row button{display:none!important} body{background:#fff;color:#000} .card{border:none} }
+@media (max-width:560px){ .secrow{grid-template-columns:1fr 60px} .secrow .bar{grid-column:1/-1;order:3} .big{font-size:2.4rem} }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+
+
+
+<script>
+"use strict";
+const LETTERS = "ABCDEFGH";
+
+/* ================================================================== storage (per account) */
+let currentUser = null;
+let store = {imported: [], stats: {}, account: {}};
+let storageOk = true;
+function saveStore() {
+  if (!currentUser) return;
+  try { localStorage.setItem("studyStudio.data.v1." + currentUser.toLowerCase(), JSON.stringify(store)); storageOk = true; }
+  catch (e) { storageOk = false; }
+}
+
+/* ================================================================== utils */
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function hash(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "test"; }
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+function rnd(n) { return Math.floor(Math.random() * n); }
+function fmtTime(sec) { sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec / 60), s = sec % 60; return m + ":" + String(s).padStart(2, "0"); }
+function pct(x) { return Math.round(x * 100); }
+function letterGrade(p) { return p >= 90 ? "A" : p >= 80 ? "B" : p >= 70 ? "C" : p >= 60 ? "D" : "F"; }
+function lev(a, b) {
+  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  let prev = Array.from({length: n + 1}, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+function norm(s) {
+  s = String(s).toLowerCase()
+    .replace(/[₀-₉]/g, c => String(c.charCodeAt(0) - 0x2080))
+    .replace(/[¹²³]/g, c => ({"¹":"1","²":"2","³":"3"}[c]))
+    .replace(/⁺/g, "+").replace(/[⁻−–—]/g, "-");
+  s = s.replace(/[^a-z0-9+\-. ]+/g, " ").replace(/\s+/g, " ").trim();
+  s = s.replace(/^(a|an|the) /, "").replace(/\.+$/, "");
+  return s;
+}
+const isNum = s => /^-?\d*\.?\d+$/.test(s);
+function download(text, name, type) {
+  const blob = new Blob([text], {type: (type || "text/plain") + ";charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+function copyText(text, btn) {
+  const ok = () => { btn.textContent = "Copied!"; setTimeout(() => btn.textContent = "Copy", 1800); };
+  const fallback = () => {
+    const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); ok(); } catch (e) { btn.textContent = "Select the text and copy it manually"; }
+    ta.remove();
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(ok, fallback); else fallback();
+}
+function splitList(s) { return s.split(/\s*(?:;|→|->)\s*/).map(x => x.trim()).filter(Boolean); }
+const ckey = s => String(s).toLowerCase().replace(/\s+/g, " ").trim();
+function uniqBy(arr, key) { const seen = new Set(); return arr.filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true; }); }
+
+/* ================================================================== number templates */
+function evalExpr(src, vars) {
+  const s = String(src); let i = 0;
+  const ws = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+  const FN = {round: (x, d = 0) => { const p = Math.pow(10, d); return Math.round(x * p) / p; }, abs: Math.abs, sqrt: Math.sqrt, min: Math.min, max: Math.max, floor: Math.floor, ceil: Math.ceil, log: Math.log10};
+  function primary() {
+    ws();
+    if (s[i] === "(") { i++; const v = expr(); ws(); if (s[i] !== ")") throw new Error('missing ")" in {' + s + "}"); i++; return v; }
+    if (s[i] === "-") { i++; return -power(); }
+    let m = /^\d*\.?\d+/.exec(s.slice(i));
+    if (m) { i += m[0].length; return parseFloat(m[0]); }
+    m = /^[a-z_]\w*/i.exec(s.slice(i));
+    if (m) {
+      i += m[0].length; const name = m[0]; ws();
+      if (s[i] === "(") {
+        i++; const args = [expr()]; ws();
+        while (s[i] === ",") { i++; args.push(expr()); ws(); }
+        if (s[i] !== ")") throw new Error('missing ")" in {' + s + "}"); i++;
+        const f = FN[name.toLowerCase()]; if (!f) throw new Error('unknown function "' + name + '"');
+        return f(...args);
+      }
+      if (!(name in vars)) throw new Error('unknown variable "' + name + '" in {' + s + "}");
+      if (typeof vars[name] !== "number") throw new Error('"' + name + '" is not a number');
+      return vars[name];
+    }
+    throw new Error("can't read {" + s + "}");
+  }
+  function power() { const b = primary(); ws(); if (s[i] === "^") { i++; return Math.pow(b, power()); } return b; }
+  function term() { let v = power(); for (;;) { ws(); const c = s[i]; if (c === "*" || c === "/" || c === "%" || c === "×") { i++; const r = power(); v = c === "/" ? v / r : c === "%" ? v % r : v * r; } else return v; } }
+  function expr() { let v = term(); for (;;) { ws(); const c = s[i]; if (c === "+" || c === "-") { i++; const r = term(); v = c === "+" ? v + r : v - r; } else return v; } }
+  const v = expr(); ws();
+  if (i < s.length) throw new Error('unexpected "' + s.slice(i) + '" in {' + s + "}");
+  if (!isFinite(v)) throw new Error("{" + s + "} is not a valid number");
+  return v;
+}
+function fmtNum(v) { if (Math.abs(v - Math.round(v)) < 1e-9) return String(Math.round(v)); return String(parseFloat(v.toFixed(3))); }
+const TOKEN = /\{([^{}]+)\}/g;
+const DEF = /^\s*([a-z_]\w*)\s*:\s*(.+)$/i;
+function hasTemplate(t) { return /\{[^{}]+\}/.test(t); }
+function pickValue(spec, vars) {
+  spec = spec.trim();
+  const r = /^(.+?)\.\.(.+?)(?:\s+step\s+(.+))?$/i.exec(spec);
+  if (r) {
+    const a = evalExpr(r[1], vars), b = evalExpr(r[2], vars), st = r[3] ? evalExpr(r[3], vars) : 1;
+    if (b < a) throw new Error("the range {" + spec + "} is empty");
+    if (st <= 0) throw new Error("step must be positive in {" + spec + "}");
+    const n = Math.floor((b - a) / st + 1e-9);
+    return parseFloat((a + st * rnd(n + 1)).toFixed(6));
+  }
+  const items = spec.split(",").map(x => x.trim()).filter(Boolean);
+  const p = pick(items);
+  return isNum(p) ? parseFloat(p) : p;
+}
+function instantiate(q) {
+  const texts = [q.prompt, ...q.choices.map(c => c.text), ...q.answers, q.explanation, q.model];
+  const vars = {};
+  for (const t of texts) for (const m of t.matchAll(TOKEN)) { const d = DEF.exec(m[1]); if (d && !(d[1] in vars)) vars[d[1]] = pickValue(d[2], vars); }
+  const fill = t => t.replace(TOKEN, (all, inner) => {
+    const d = DEF.exec(inner);
+    if (d) { const v = vars[d[1]]; return typeof v === "number" ? fmtNum(v) : String(v); }
+    if (/^\s*[a-z_]\w*\s*$/i.test(inner) && typeof vars[inner.trim()] === "string") return vars[inner.trim()];
+    return fmtNum(evalExpr(inner, vars));
+  });
+  let choices = q.choices.map(c => ({text: fill(c.text), correct: c.correct}));
+  const byText = new Map();
+  choices.forEach(c => { const k = ckey(c.text); const o = byText.get(k); if (!o) byText.set(k, c); else if (c.correct) o.correct = true; });
+  choices = [...byText.values()];
+  return {...q, prompt: fill(q.prompt), choices, answers: q.answers.map(fill), explanation: fill(q.explanation), model: fill(q.model),
+    correctCount: choices.filter(c => c.correct).length};
+}
+
+/* ================================================================== parser */
+function parsePack(text) {
+  const lines = String(text).replace(/\r\n?/g, "\n").split("\n");
+  const test = {title: "", subject: "", description: "", facts: [], sections: [], tables: [], groups: [], notes: []};
+  const errors = [], warnings = [];
+  let section = "General", q = null, last = null, table = null;
+  const addSection = s => { if (!test.sections.includes(s)) test.sections.push(s); };
+  const addFact = f => { f.section = section; f.id = f.id || hash(section + "|" + f.kind + "|" + f.key); addSection(section); test.facts.push(f); };
+
+  function endTable() {
+    if (!table) return;
+    if (!table.headers.length) errors.push("Table “" + table.title + "” (line " + table.line + ") has no header row. Its first line should look like: | Name | Property | Property");
+    else if (!table.rows.length) errors.push("Table “" + table.title + "” (line " + table.line + ") has no rows.");
+    else {
+      test.tables.push(table); addSection(table.section);
+      table.rows.forEach((r, ri) => addFact({kind: "row", table, row: ri, key: table.title + "|" + r[0]}));
+      if (table.rows.length < 3) warnings.push("Table “" + table.title + "” has fewer than 3 rows, so its multiple-choice questions will have few choices.");
+    }
+    table = null;
+  }
+  function finish() {
+    if (!q) return;
+    const where = "Question on line " + q.line;
+    const hasC = q.choices.length > 0, hasA = q.answers.length > 0, hasM = q.model.length > 0;
+    const kinds = [hasC, hasA, hasM].filter(Boolean).length;
+    let ok = true;
+    if (!q.prompt.trim()) { errors.push(where + ": the question text is empty."); ok = false; }
+    if (kinds === 0) { errors.push(where + ': has no answer. Add "+"/"-" choices, an "=" answer, or a ">" model answer.'); ok = false; }
+    if (kinds > 1) { errors.push(where + ': mixes answer types. Use only ONE of: "+/-" choices, "=" answers, or ">" model answer.'); ok = false; }
+    if (ok && hasC) {
+      if (q.choices.length < 2) { errors.push(where + ": multiple choice needs at least 2 choices."); ok = false; }
+      if (q.choices.length > 8) { errors.push(where + ": has more than 8 choices."); ok = false; }
+      if (!q.choices.some(c => c.correct)) { errors.push(where + ': no correct choice. Mark the right one with "+".'); ok = false; }
+    }
+    if (ok) {
+      q.type = hasC ? "mc" : hasA ? "short" : "free";
+      q.correctCount = q.choices.filter(c => c.correct).length;
+      const low = q.choices.map(c => c.text.toLowerCase());
+      q.fixedOrder = (low.length === 2 && low.includes("true") && low.includes("false")) ||
+        low.some(t => /^(all|none|both|neither) of/.test(t));
+      q.explanation = q.explanation.join("\n");
+      q.model = q.model.join("\n");
+      q.template = [q.prompt, ...q.choices.map(c => c.text), ...q.answers, q.explanation, q.model].some(hasTemplate);
+      if (q.template) { try { for (let k = 0; k < 6; k++) instantiate(q); } catch (e) { errors.push(where + ": " + e.message); ok = false; } }
+    }
+    if (ok) addFact({kind: "q", q, id: hash(section + "|" + q.prompt), key: q.prompt});
+    q = null; last = null;
+  }
+
+  lines.forEach((raw, i) => {
+    const n = i + 1, line = raw.trim();
+    if (!line || line.startsWith("#")) { if (!line) endTable(); return; }
+    if (line[0] === "|") {
+      if (!table) { errors.push("Line " + n + ': table row found, but there is no "@table Title" line above it.'); return; }
+      const cells = line.replace(/^\|/, "").replace(/\|\s*$/, "").split("|").map(c => c.trim());
+      if (!table.headers.length) {
+        table.headers = cells.map(c => {
+          const tpl = [...c.matchAll(/\[([^\]]*)\]/g)].map(m => m[1].trim());
+          const noquiz = tpl.includes("-");
+          const t2 = tpl.filter(x => x !== "-");
+          return {label: c.replace(/\[[^\]]*\]/g, "").trim(), fwd: t2[0] || "", rev: t2[1] || "", noquiz};
+        });
+        if (table.headers.length < 2) { errors.push("Line " + n + ": a table needs at least 2 columns."); table = null; }
+      } else {
+        if (cells.length !== table.headers.length) warnings.push("Line " + n + ": this row has " + cells.length + " cells but the header has " + table.headers.length + ".");
+        while (cells.length < table.headers.length) cells.push("");
+        if (!cells[0]) errors.push("Line " + n + ": the first cell of a table row can't be empty.");
+        else table.rows.push(cells.slice(0, table.headers.length));
+      }
+      return;
+    }
+    endTable();
+    if (line[0] === "@") {
+      const m = line.match(/^@(\w+)\s*(.*)$/);
+      const key = m ? m[1].toLowerCase() : "", val = m ? m[2].trim() : "";
+      if (key === "test" || key === "title") { finish(); test.title = val; }
+      else if (key === "subject") test.subject = val;
+      else if (key === "description") test.description = val;
+      else if (key === "section" || key === "unit") { finish(); section = val || "General"; addSection(section); }
+      else if (key === "note") { finish(); test.notes.push({section, text: val}); addSection(section); }
+      else if (key === "table") { finish(); table = {title: val || "Table", section, headers: [], rows: [], line: n, id: hash(section + "|table|" + val)}; }
+      else if (key === "order" || key === "group") {
+        finish();
+        const c = val.indexOf(":");
+        if (c < 0) { errors.push("Line " + n + ': "@' + key + '" needs a colon, like "@' + key + ' Title: item one; item two; item three".'); return; }
+        const title = val.slice(0, c).trim(), items = splitList(val.slice(c + 1));
+        if (key === "order") {
+          if (items.length < 2) { errors.push("Line " + n + ": an ordered list needs at least 2 items separated by \";\"."); return; }
+          addFact({kind: "order", title, items, key: title});
+        } else {
+          if (!items.length) { errors.push("Line " + n + ": this group has no items."); return; }
+          const gt = title.split(/\s*>\s*/); const family = gt.length > 1 ? gt[0] : ""; const name = gt.length > 1 ? gt.slice(1).join(" > ") : gt[0];
+          const g = {section, family, name, items};
+          test.groups.push(g); addSection(section);
+          items.forEach(it => addFact({kind: "group", group: g, item: it, key: family + ">" + name + "|" + it}));
+        }
+      }
+      else warnings.push("Line " + n + ': unknown setting "@' + key + '" was ignored.');
+      return;
+    }
+    if (line[0] === "*") {
+      finish();
+      const body = line.slice(1).trim(), k = body.indexOf("::");
+      if (k < 0) { errors.push("Line " + n + ': a term line needs "::" between the term and its definition, like "* Osmosis :: diffusion of water".'); return; }
+      const names = body.slice(0, k).split("|").map(x => x.trim()).filter(Boolean), def = body.slice(k + 2).trim();
+      if (!names.length || !def) { errors.push("Line " + n + ": the term or the definition is empty."); return; }
+      addFact({kind: "term", term: names[0], aliases: names.slice(1), def, key: names[0]});
+      return;
+    }
+    const tag = line[0], rest = line.slice(1).trim();
+    if (tag === "?") { finish(); q = {prompt: rest, choices: [], answers: [], model: [], explanation: [], line: n}; last = "prompt"; return; }
+    if (!q) { errors.push("Line " + n + ': "' + line.slice(0, 60) + '" isn\'t inside a question, and doesn\'t start with * @ | or ?.'); return; }
+    if (tag === "+" || tag === "-") { q.choices.push({text: rest, correct: tag === "+"}); last = null; }
+    else if (tag === "=") { q.answers.push(...rest.split("|").map(s => s.trim()).filter(Boolean)); last = null; }
+    else if (tag === ">") { q.model.push(rest); last = "model"; }
+    else if (tag === "!") { q.explanation.push(rest); last = "explanation"; }
+    else if (last === "prompt") q.prompt += "\n" + line;
+    else if (last === "model") q.model.push(line);
+    else if (last === "explanation") q.explanation.push(line);
+    else errors.push("Line " + n + ': "' + line.slice(0, 60) + '" doesn\'t start with a known symbol (* @ | ? + - = > !).');
+  });
+  finish(); endTable();
+
+  // duplicate fact IDs (same term twice etc.): keep first
+  const seen = new Set();
+  test.facts = test.facts.filter(f => { if (seen.has(f.id) && f.kind === "q") { let k = 2; while (seen.has(f.id + "~" + k)) k++; f.id = f.id + "~" + k; } if (seen.has(f.id)) { warnings.push("Duplicate entry skipped: “" + String(f.key).slice(0, 60) + "” in " + f.section + "."); return false; } seen.add(f.id); return true; });
+  if (!test.title) errors.unshift('Missing a title. The first line should look like: "@test My Subject".');
+  if (!test.facts.length) errors.push("No facts or questions were found.");
+  test.id = slug(test.title);
+  return {test: test.title && test.facts.length ? test : null, errors, warnings};
+}
+function extractPacksFromHtml(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return [...doc.querySelectorAll("script.test-pack")].map(el => unescapePack(el.textContent));
+}
+function unescapePack(t) { return t.replace(/<\\\/script/gi, "</script"); }
+function escapePack(t) { return t.replace(/<\/script/gi, "<\\/script"); }
+
+/* ================================================================== question generator */
+/* style buckets: mc = multiple choice, type = type the answer, tf = true/false,
+   multi = select-all / put-in-order, written = free response */
+function fill(tpl, vars) { return tpl.replace(/\{(\w+)\}/g, (a, k) => vars[k] != null ? vars[k] : a); }
+function mcQ(prompt, correct, distractors, explanation, max = 4) {
+  const ck = ckey(correct);
+  const ds = uniqBy(shuffle(distractors).filter(d => d && ckey(d) !== ck), ckey).slice(0, max - 1);
+  if (!ds.length) return null;
+  return {type: "mc", prompt, choices: [{text: correct, correct: true}, ...ds.map(d => ({text: d, correct: false}))], explanation, correctCount: 1};
+}
+function multiQ(prompt, rightItems, wrongItems, explanation) {
+  const r = uniqBy(rightItems, ckey), rk = new Set(r.map(ckey));
+  const w = uniqBy(wrongItems.filter(x => !rk.has(ckey(x))), ckey);
+  if (r.length < 1 || w.length < 1) return null;
+  return {type: "mc", prompt, choices: [...r.map(t => ({text: t, correct: true})), ...w.map(t => ({text: t, correct: false}))], explanation, correctCount: r.length};
+}
+function tfQ(statement, isTrue, explanation) {
+  return {type: "mc", prompt: "True or false?\n" + statement, choices: [{text: "True", correct: isTrue}, {text: "False", correct: !isTrue}], explanation, correctCount: 1, fixedOrder: true};
+}
+function typeQ(prompt, answers, explanation) { return {type: "short", prompt, answers, explanation}; }
+const shortEnough = s => s.length <= 32 && s.split(/\s+/).length <= 4 && !/[(),;]/.test(s);
+
+function makeCtx(test) {
+  const termsBySec = {}, all = [];
+  test.facts.forEach(f => { if (f.kind === "term") { (termsBySec[f.section] = termsBySec[f.section] || []).push(f); all.push(f); } });
+  return {termsBySec, allTerms: all};
+}
+function termPool(ctx, f) {
+  let pool = (ctx.termsBySec[f.section] || []).filter(x => x !== f);
+  if (pool.length < 3) pool = pool.concat(shuffle(ctx.allTerms.filter(x => x !== f && x.section !== f.section)).slice(0, 6));
+  return pool;
+}
+function familyOf(test, g) { return test.groups.filter(x => x.section === g.section && x.family === g.family); }
+
+const GEN = {
+  term(f, test, ctx) {
+    const pool = termPool(ctx, f), expl = f.term + ": " + f.def;
+    const other = pool.length ? pick(pool) : null;
+    return [
+      ["mc", () => mcQ("Which term matches this definition?\n“" + f.def + "”", f.term, pool.map(x => x.term), expl)],
+      ["mc", () => mcQ("What does “" + f.term + "” mean?", f.def, pool.map(x => x.def), expl)],
+      ["type", () => typeQ("Type the term that matches this definition:\n“" + f.def + "”", [f.term, ...f.aliases], expl)],
+      ["tf", () => { const t = !other || Math.random() < 0.5; return tfQ("“" + f.term + "” means: " + (t ? f.def : other.def), t, expl + (t ? "" : "\n(The definition shown belongs to “" + other.term + "”.)")); }]
+    ];
+  },
+  row(f, test) {
+    const t = f.table, r = t.rows[f.row], name = r[0], ent = t.headers[0].label;
+    const cols = t.headers.map((h, i) => i).filter(i => i > 0 && !t.headers[i].noquiz && r[i]);
+    if (!cols.length) return [];
+    const c = pick(cols), h = t.headers[c], v = r[c];
+    const others = t.rows.filter(x => x !== r);
+    const colVals = others.map(x => x[c]).filter(Boolean);
+    const unique = !others.some(x => norm(x[c]) === norm(v));
+    const summary = name + " — " + t.headers.slice(1).map((hh, i) => r[i + 1] ? hh.label + ": " + r[i + 1] : "").filter(Boolean).join(" · ");
+    const fwdPrompt = h.fwd ? fill(h.fwd, {name, value: v}) : name + " — " + h.label + "?";
+    const revPrompt = h.rev ? fill(h.rev, {name, value: v}) : "Which " + ent.toLowerCase() + " matches?\n" + h.label + ": " + v;
+    const wrongVal = colVals.filter(x => norm(x) !== norm(v));
+    return [
+      ["mc", () => mcQ(fwdPrompt, v, colVals, summary)],
+      ["mc", () => unique ? mcQ(revPrompt, name, others.map(x => x[0]), summary) : null],
+      ["type", () => shortEnough(v) ? typeQ(fwdPrompt, [v, ...v.split("/").map(s => s.trim()).filter(s => s && s !== v)], summary) : null],
+      ["tf", () => { const tr = !wrongVal.length || Math.random() < 0.5; return tfQ(name + " — " + h.label + ": " + (tr ? v : pick(wrongVal)), tr, summary); }]
+    ];
+  },
+  order(f) {
+    const L = f.items, n = L.length, expl = "Correct order: " + L.join(" → ");
+    const head = f.title + "\n";
+    const kinds = [];
+    if (n >= 3) {
+      kinds.push(["mc", () => { const i = rnd(n - 1); return mcQ(head + "What comes right after “" + L[i] + "”?", L[i + 1], L.filter((x, j) => j !== i && j !== i + 1), expl); }]);
+      kinds.push(["mc", () => { const i = 1 + rnd(n - 1); return mcQ(head + "What comes right before “" + L[i] + "”?", L[i - 1], L.filter((x, j) => j !== i && j !== i - 1), expl); }]);
+      kinds.push(["mc", () => { const first = Math.random() < 0.5; return mcQ(head + "Which comes " + (first ? "FIRST" : "LAST") + "?", first ? L[0] : L[n - 1], first ? L.slice(1) : L.slice(0, -1), expl); }]);
+    }
+    kinds.push(["multi", () => {
+      const right = L.join(" → "), wrong = new Set(); let tries = 0;
+      while (wrong.size < Math.min(3, n === 2 ? 1 : 3) && tries++ < 60) {
+        const p = L.slice();
+        if (Math.random() < 0.5) { const a = rnd(n - 1); [p[a], p[a + 1]] = [p[a + 1], p[a]]; } else { const s = shuffle(p); for (let k = 0; k < n; k++) p[k] = s[k]; }
+        const t = p.join(" → "); if (t !== right) wrong.add(t);
+      }
+      return mcQ(head + "Which order is correct?", right, [...wrong], expl);
+    }]);
+    kinds.push(["type", () => { const k = rnd(n); return shortEnough(L[k]) ? typeQ(head + "What is step " + (k + 1) + " of " + n + "?", [L[k]], expl) : null; }]);
+    kinds.push(["tf", () => { const i = rnd(n - 1), j = i + 1 + rnd(n - 1 - i), tr = Math.random() < 0.5; return tfQ("In “" + f.title + "”, “" + (tr ? L[i] : L[j]) + "” comes before “" + (tr ? L[j] : L[i]) + "”.", tr, expl); }]);
+    return kinds;
+  },
+  group(f, test) {
+    const g = f.group, x = f.item, fam = familyOf(test, g), others = fam.filter(o => o !== g);
+    const inG = new Set(g.items.map(norm));
+    const otherItems = others.flatMap(o => o.items.map(it => ({it, o}))).filter(p => !inG.has(norm(p.it)));
+    const expl = g.name + ": " + g.items.join(", ");
+    const kinds = [["type", () => typeQ("Name one example of: " + g.name, g.items, expl + "\n(Any one of these counts.)")]];
+    if (!others.length) return kinds;
+    kinds.push(["mc", () => mcQ("Which category does “" + x + "” belong to?", g.name, others.map(o => o.name), expl)]);
+    if (otherItems.length) {
+      kinds.push(["mc", () => mcQ("Which of these is an example of: " + g.name + "?", x, otherItems.map(p => p.it), expl)]);
+      kinds.push(["multi", () => {
+        const right = [x, ...shuffle(g.items.filter(i => i !== x)).slice(0, rnd(2) + (g.items.length > 2 ? 1 : 0))];
+        const wrong = shuffle(otherItems).slice(0, 2 + rnd(2)).map(p => p.it);
+        return multiQ("Select ALL that belong to: " + g.name, right, wrong, expl);
+      }]);
+      if (g.items.length >= 3) kinds.push(["mc", () => {
+        const odd = pick(otherItems), same = shuffle(g.items).slice(0, 3);
+        return mcQ("Which one does NOT belong with the others?", odd.it, same, "“" + odd.it + "” belongs to " + odd.o.name + ". The others are " + g.name + ".");
+      }]);
+      kinds.push(["tf", () => { const tr = Math.random() < 0.5; const o = pick(others); return tfQ("“" + x + "” is an example of: " + (tr ? g.name : o.name), tr, expl); }]);
+    }
+    return kinds;
+  },
+  q(f) {
+    const base = f.q.template ? instantiate(f.q) : f.q;
+    const qq = {...base, choices: base.choices.map(c => ({...c}))};
+    const style = qq.type === "free" ? "written" : qq.type === "short" ? "type" : qq.correctCount > 1 ? "multi" : "mc";
+    return [[style, () => qq]];
+  }
+};
+
+function genQuestion(f, test, ctx, styles) {
+  let kinds;
+  try { kinds = GEN[f.kind](f, test, ctx).filter(k => styles[k[0]]); } catch (e) { return null; }
+  for (const k of shuffle(kinds)) {
+    let qq = null; try { qq = k[1](); } catch (e) { qq = null; }
+    if (qq) return {...qq, fid: f.id, section: f.section, style: k[0], answers: qq.answers || [], model: qq.model || "", explanation: qq.explanation || "", choices: qq.choices || []};
+  }
+  return null;
+}
+function genCard(f, test) {
+  let front, back;
+  if (f.kind === "term") { if (Math.random() < 0.5) { front = f.term; back = f.def; } else { front = f.def; back = f.term; } }
+  else if (f.kind === "row") {
+    const t = f.table, r = t.rows[f.row];
+    const cols = t.headers.map((h, i) => i).filter(i => i > 0 && r[i]);
+    if (!cols.length) return null;
+    front = r[0] + "\n— " + t.title + " —";
+    back = cols.map(i => t.headers[i].label + ": " + r[i]).join("\n");
+  }
+  else if (f.kind === "order") { front = f.title + "\n(say them in order)"; back = f.items.map((x, i) => (i + 1) + ". " + x).join("\n"); }
+  else if (f.kind === "group") { front = "“" + f.item + "”\nWhich category?"; back = f.group.name + "\n\nAll of them: " + f.group.items.join(", "); }
+  else {
+    const q = f.q.template ? instantiate(f.q) : f.q;
+    front = q.prompt; back = correctText(q) + (q.explanation ? "\n\n" + q.explanation : "");
+  }
+  return {type: "card", prompt: front, model: back, fid: f.id, section: f.section, style: "card", choices: [], answers: [], explanation: ""};
+}
+
+/* ================================================================== state */
+const S = {view: "login", authMode: "signin", build: null, tests: [], problems: [], testId: null, quiz: null, flash: "", importText: "", importCheck: null, confirmDel: null, studyQ: "", editText: "", editCheck: null};
+
+function loadTests() {
+  const map = new Map(); S.problems = [];
+  (store.imported || []).forEach(p => {
+    const r = parsePack(p.text);
+    if (!r.test) return;
+    r.test.builtin = false; r.test.source = p.text;
+    map.set(r.test.id, r.test);
+  });
+  S.tests = [...map.values()];
+  S.tests.forEach(t => t.ctx = makeCtx(t));
+}
+
+function getTest(id) { return S.tests.find(t => t.id === id); }
+function statsFor(id) { return store.stats[id] || (store.stats[id] = {attempts: 0, best: null, history: [], q: {}}); }
+function factStat(st, fid) { return st.q[fid]; }
+function isWeak(st, fid) { const s = st.q[fid]; return !!s && s.missed > 0 && s.streak < 2; }
+function isMastered(st, fid) { const s = st.q[fid]; return !!s && s.streak >= 3; }
+function mastery(t) { const st = store.stats[t.id]; if (!st) return 0; return t.facts.length ? t.facts.filter(f => isMastered(st, f.id)).length / t.facts.length : 0; }
+
+/* ================================================================== grading */
+function gradeItem(it) {
+  const q = it.q;
+  if (q.type === "mc") {
+    const r = it.resp || [];
+    if (!r.length) return {score: 0, status: "skipped"};
+    const right = q.choices.map((c, i) => c.correct ? i : -1).filter(i => i >= 0);
+    const ok = r.length === right.length && right.every(i => r.includes(i));
+    return {score: ok ? 1 : 0, status: ok ? "correct" : "wrong"};
+  }
+  if (q.type === "short") {
+    const raw = (it.resp || "").trim();
+    if (!raw) return {score: 0, status: "skipped"};
+    const n = norm(raw); let best = 0, match = null;
+    for (const a of q.answers) {
+      const na = norm(a);
+      if (n === na) return {score: 1, status: "correct"};
+      const nn = n.replace(/x$/, ""), nb = na.replace(/x$/, "");
+      if (isNum(nn) && isNum(nb) && Math.abs(parseFloat(nn) - parseFloat(nb)) <= 1e-6 + 0.005 * Math.abs(parseFloat(nb))) return {score: 1, status: "correct"};
+      if (na.length >= 4 && !/^\d/.test(na)) {
+        const sim = 1 - lev(n, na) / Math.max(n.length, na.length);
+        if (sim > best) { best = sim; match = a; }
+      }
+    }
+    if (best >= 0.8) return {score: 1, status: "correct", note: "Accepted, but check your spelling: “" + match + "”"};
+    return {score: 0, status: "wrong"};
+  }
+  if (it.self == null) return {score: 0, status: (q.type === "free" && (it.resp || "").trim()) ? "ungraded" : "skipped"};
+  return {score: it.self, status: it.self >= 1 ? "correct" : it.self > 0 ? "partial" : "wrong"};
+}
+function correctText(q) {
+  if (q.type === "mc") return q.choices.filter(c => c.correct).map(c => c.text).join("  +  ");
+  if (q.type === "short") return q.answers[0] + (q.answers.length > 1 ? "   (also accepted: " + q.answers.slice(1).join(", ") + ")" : "");
+  return q.model;
+}
+function yourText(it) {
+  const q = it.q;
+  if (q.type === "card") return it.self === 1 ? "Knew it" : it.self === 0 ? "Didn't know it" : "(skipped)";
+  if (q.type === "mc") return (it.resp && it.resp.length) ? it.resp.map(i => q.choices[i].text).join("  +  ") : "(no answer)";
+  return (it.resp || "").trim() || "(no answer)";
+}
+const VERDICT = {correct: "Correct!", wrong: "Not quite.", skipped: "Skipped.", partial: "Partial credit.", ungraded: "Not self-graded."};
+
+/* ================================================================== sessions */
+function weightedSample(items, weightFn, n) {
+  const pool = items.map(x => ({x, w: Math.max(0.01, weightFn(x))})), out = [];
+  while (out.length < n && pool.length) {
+    const tot = pool.reduce((s, p) => s + p.w, 0); let r = Math.random() * tot, k = 0;
+    while (k < pool.length - 1 && (r -= pool[k].w) > 0) k++;
+    out.push(pool[k].x); pool.splice(k, 1);
+  }
+  return out;
+}
+function buildQuestions(t, facts, n, styles, cards, focus) {
+  const st = statsFor(t.id);
+  const weight = f => {
+    if (focus === "even") return 1;
+    const s = st.q[f.id]; if (!s) return 2;
+    if (isWeak(st, f.id)) return 5;
+    if (s.streak >= 3) return 0.35;
+    return 1;
+  };
+  const out = []; let guard = 0;
+  while (out.length < n && guard++ < 4) {
+    const chosen = weightedSample(facts, weight, Math.min(n - out.length, facts.length));
+    for (const f of chosen) {
+      const qq = cards ? genCard(f, t) : genQuestion(f, t, t.ctx, styles);
+      if (qq) out.push(qq);
+      if (out.length >= n) break;
+    }
+    if (!chosen.length) break;
+  }
+  return out;
+}
+function startSession(test, questions, opts) {
+  const items = questions.map(q => {
+    let order = q.choices.map((_, i) => i);
+    if (q.type === "mc" && !q.fixedOrder) order = shuffle(order);
+    return {q, order, resp: q.type === "mc" ? [] : "", done: false, result: null, self: null, revealed: false, flagged: false};
+  });
+  S.quiz = {testId: test.id, items, idx: 0, mode: opts.mode, kind: opts.kind || "full", start: Date.now(), limit: opts.timer ? opts.timer * 60 : 0, end: null, timerId: null, opts};
+  S.view = "quiz"; S.flash = "";
+  if (S.quiz.limit) S.quiz.timerId = setInterval(tick, 1000);
+  render();
+}
+function tick() {
+  const Z = S.quiz; if (!Z || Z.end) return;
+  const left = Z.limit - (Date.now() - Z.start) / 1000;
+  const el = document.getElementById("timer");
+  if (el) { el.textContent = "⏱ " + fmtTime(left); el.classList.toggle("low", left < 60); }
+  if (left <= 0) { S.flash = "Time's up! Your test was submitted automatically."; finishQuiz(); }
+}
+function finishQuiz() {
+  const Z = S.quiz; if (!Z || Z.end) return;
+  clearInterval(Z.timerId); Z.end = Date.now();
+  Z.items.forEach(it => { if (!it.result || Z.mode === "exam") it.result = gradeItem(it); });
+  const total = Z.items.reduce((s, it) => s + it.result.score, 0);
+  Z.score = total; Z.pct = Z.items.length ? pct(total / Z.items.length) : 0;
+  const st = statsFor(Z.testId);
+  Z.items.forEach(it => {
+    if (it.result.status === "skipped" && it.q.type === "card") return;
+    const s = st.q[it.q.fid] || (st.q[it.q.fid] = {seen: 0, missed: 0, streak: 0});
+    s.seen++; s.last = Date.now();
+    if (it.result.score >= 1) s.streak++; else { s.missed++; s.streak = 0; }
+  });
+  if (Z.opts && Z.opts.planRef) {
+    const answered = Z.items.filter(it => it.result.status !== "skipped").length;
+    if (answered >= Math.ceil(Z.items.length / 2)) { const p = plan(); (p.done[Z.opts.planRef] = p.done[Z.opts.planRef] || []).push({at: Date.now(), pct: Z.pct}); Z.planCounted = true; }
+  }
+  st.sessions = st.sessions || [];
+  st.sessions.push({at: Z.start, dur: Math.min(Z.end - Z.start, 3 * 3600000), n: Z.items.length, pct: Z.pct, mode: Z.mode, kind: Z.kind});
+  st.sessions = st.sessions.slice(-400);
+  { const t = getTest(Z.testId); if (t) snapshotMastery(t); }
+  if (Z.kind === "full" && Z.mode !== "cards") {
+    st.attempts++; st.best = st.best == null ? Z.pct : Math.max(st.best, Z.pct);
+    st.history.push({pct: Z.pct, n: Z.items.length, at: Date.now()}); st.history = st.history.slice(-20);
+  }
+  saveStore();
+  S.view = "results"; render();
+}
+function primaryAction() {
+  const Z = S.quiz; if (!Z) return;
+  const it = Z.items[Z.idx];
+  if (it.q.type === "card") { if (!it.revealed) act.reveal(); return; }
+  if (it.q.type === "free" && !it.done) { if (!it.revealed) act.reveal(); return; }
+  if (Z.mode === "practice") { if (!it.done) act.check(); else act.next(); }
+  else { if (Z.idx < Z.items.length - 1) act.go({dataset: {i: Z.idx + 1}}); else act.finish(); }
+}
+
+/* ================================================================== views */
+function render() {
+  const app = document.getElementById("app");
+  if (!currentUser) S.view = "login";
+  const v = S.view;
+  const views = {home: viewHome, setup: viewSetup, quiz: viewQuiz, results: viewResults, review: viewReview, import: viewImport, help: viewHelp, study: viewStudy, edit: viewEdit, planner: viewPlanner, builder: viewBuilder, progress: viewProgress, settings: viewSettings, login: viewLogin};
+  const body = (views[v] || viewHome)();
+  app.innerHTML = (currentUser && v !== "quiz" ? navBar() : "") + body;
+  if (v === "quiz") {
+    const inp = document.getElementById("ans");
+    if (inp && !inp.disabled) inp.focus();
+    else { const nb = document.getElementById("primary"); if (nb) nb.focus(); }
+  }
+  if (v === "login") { const u = document.getElementById("auUser"); if (u) u.focus(); }
+  if (v === "import") wireDrop("drop", "file", text => { S.importText = text; S.importCheck = checkImportText(text); render(); });
+  if (v === "builder") wireBuilder();
+  if (v === "settings") wireSettings();
+  if (!S.keepScroll) window.scrollTo(0, 0);
+}
+
+function factCounts(t) {
+  const c = {term: 0, row: 0, order: 0, group: 0, q: 0};
+  t.facts.forEach(f => c[f.kind]++);
+  return c;
+}
+
+function viewHome() {
+  let h = `<div class="spread"><div><h1>My subjects</h1><p class="muted">Every practice test is written fresh from your notes, so you learn the material instead of memorizing answers.</p></div>
+    <div class="row"><button class="primary" data-act="openBuilder">+ Build a study tool</button><button data-act="openImport">Import a shared subject</button><button data-act="openHelp">How it works</button></div></div>`;
+  if (S.flash) h += `<div class="flash">${esc(S.flash)}</div>`;
+  if (!storageOk) h += `<div class="warnbox">This browser isn't letting the app save, so your work will be lost when you close it. Use Settings \u2192 Download backup to keep it.</div>`;
+  if (!S.tests.length) return h + `<div class="card empty"><div style="font-size:2.4rem">\ud83d\udcc2</div><h2>Build your first study tool</h2>
+      <p class="muted">Download your class files from Google Drive as a zip (or grab any Word, PowerPoint, PDF or text files) and drop them in. AI organizes everything into one study tool that quizzes you, makes flashcards and study notes, and helps you plan.</p>
+      <button class="primary" data-act="openBuilder">+ Build a study tool</button></div>` + planHomeCard();
+  h += planHomeCard();
+  S.tests.forEach(t => {
+    const st = store.stats[t.id], c = factCounts(t);
+    const weak = st ? t.facts.filter(f => isWeak(st, f.id)).length : 0;
+    const m = mastery(t);
+    const parts = [c.term && c.term + " terms", c.row && c.row + " table entries", c.order && c.order + " sequences", c.group && c.group + " category items", c.q && c.q + " extra questions"].filter(Boolean).join(" \u00b7 ");
+    h += `<div class="card">
+      <h2 style="margin-bottom:2px">${esc(t.title)}</h2>
+      ${t.subject ? `<span class="pill">${esc(t.subject)}</span>` : ""}
+      ${t.description ? `<p class="muted">${esc(t.description)}</p>` : ""}
+      <div class="stats">
+        <div class="stat"><b>${t.facts.length}</b><span class="small muted">facts</span></div>
+        <div class="stat"><b>${t.sections.length}</b><span class="small muted">section${t.sections.length === 1 ? "" : "s"}</span></div>
+        <div class="stat"><b>${st && st.best != null ? st.best + "%" : "\u2013"}</b><span class="small muted">best test</span></div>
+        <div class="stat"><b>${weak}</b><span class="small muted">weak spots</span></div>
+      </div>
+      <div class="small muted">Mastered: ${pct(m)}% <span title="A fact counts as mastered after you get it right 3 times in a row">(?)</span></div>
+      <div class="mastery"><i style="width:${pct(m)}%"></i></div>
+      <p class="small muted">${esc(parts)}</p>
+      <div class="row">
+        <button class="primary" data-act="openSetup" data-id="${esc(t.id)}">Practice test</button>
+        <button data-act="quickCards" data-id="${esc(t.id)}">Flashcards</button>
+        <button data-act="openStudy" data-id="${esc(t.id)}">Study notes</button>
+        <button data-act="openProgress" data-id="${esc(t.id)}">Progress</button>
+        ${weak ? `<button data-act="quickWeak" data-id="${esc(t.id)}">Drill ${weak} weak spot${weak === 1 ? "" : "s"}</button>` : ""}
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="tiny" data-act="openBuilder" data-mode="add" data-id="${esc(t.id)}">+ Add more files</button>
+        <button class="tiny" data-act="openEdit" data-id="${esc(t.id)}">Edit facts</button>
+        <button class="tiny" data-act="exportTest" data-id="${esc(t.id)}">Share (download)</button>
+        ${st && (st.attempts || Object.keys(st.q).length) ? `<button class="tiny" data-act="resetStats" data-id="${esc(t.id)}">${S.confirmDel === "stats:" + t.id ? "Click again to reset progress" : "Reset progress"}</button>` : ""}
+        <button class="tiny danger" data-act="deleteTest" data-id="${esc(t.id)}">${S.confirmDel === t.id ? "Click again to delete" : "Delete"}</button>
+      </div></div>`;
+  });
+  return h;
+}
+
+function viewSetup() {
+  const t = getTest(S.testId); if (!t) { S.view = "home"; return viewHome(); }
+  const st = statsFor(t.id);
+  const secs = t.sections.filter(s => t.facts.some(f => f.section === s)).map(s => {
+    const n = t.facts.filter(f => f.section === s).length;
+    return `<label class="opt"><input type="checkbox" name="sec" value="${esc(s)}" checked> ${esc(s)} <span class="muted small">(${n} facts)</span></label>`;
+  }).join("");
+  const weak = t.facts.filter(f => isWeak(st, f.id)).length;
+  const unseen = t.facts.filter(f => !st.q[f.id]).length;
+  const hasFree = t.facts.some(f => f.kind === "q" && f.q.type === "free");
+  return `<button class="link" data-act="home">← My subjects</button>
+  <div class="card"><h2>${esc(t.title)}</h2>
+    <h3>Sections</h3><div class="row small"><button class="tiny" data-act="secAll">Select all</button><button class="tiny" data-act="secNone">Clear</button></div><div class="chk">${secs}</div>
+    <h3>Mode</h3>
+    <label class="opt"><input type="radio" name="mode" value="practice" checked> <span><b>Practice</b>: feedback and an explanation after every question</span></label>
+    <label class="opt"><input type="radio" name="mode" value="exam"> <span><b>Exam</b>: no feedback until the end; go back and change answers</span></label>
+    <label class="opt"><input type="radio" name="mode" value="cards"> <span><b>Flashcards</b>: flip cards and mark what you knew</span></label>
+    <h3>Focus</h3>
+    <label class="opt"><input type="radio" name="focus" value="smart" checked> <span><b>Smart mix</b>: more of what you miss, less of what you've mastered</span></label>
+    <label class="opt"><input type="radio" name="focus" value="even"> Everything equally</label>
+    <label class="opt"><input type="radio" name="focus" value="weak" ${weak ? "" : "disabled"}> Only my weak spots <span class="muted small">(${weak})</span></label>
+    <label class="opt"><input type="radio" name="focus" value="new" ${unseen ? "" : "disabled"}> Only things I haven't practiced <span class="muted small">(${unseen})</span></label>
+    <h3>Question types</h3>
+    <div class="chk">
+      <label class="opt"><input type="checkbox" name="sty" value="mc" checked> Multiple choice</label>
+      <label class="opt"><input type="checkbox" name="sty" value="type" checked> Type the answer</label>
+      <label class="opt"><input type="checkbox" name="sty" value="tf" checked> True / false</label>
+      <label class="opt"><input type="checkbox" name="sty" value="multi" checked> Select all &amp; put in order</label>
+      ${hasFree ? `<label class="opt"><input type="checkbox" name="sty" value="written" checked> Written answers (self-graded)</label>` : ""}
+    </div>
+    <h3>Length</h3>
+    <div class="row"><input type="number" id="count" min="1" max="500" value="${Math.min(25, Math.max(5, t.facts.length))}" style="max-width:110px"><span class="small muted">questions</span>
+      <span class="small muted" style="margin-left:14px">Time limit</span><input type="number" id="timer" min="0" max="300" value="0" style="max-width:90px"><span class="small muted">min (0 = none)</span></div>
+    <div id="setupMsg"></div>
+    <div class="actions"><button class="primary" data-act="begin">Start →</button></div>
+  </div>`;
+}
+
+function viewQuiz() {
+  const Z = S.quiz, t = getTest(Z.testId), it = Z.items[Z.idx], q = it.q, N = Z.items.length;
+  const practice = Z.mode !== "exam";
+  const locked = practice && it.done;
+  const showFb = practice && it.done && q.type !== "free" && q.type !== "card";
+  const label = q.type === "card" ? "Flashcard" : q.type === "mc" ? (q.fixedOrder && q.choices.length === 2 && q.choices[0].text === "True" ? "True or false" : q.correctCount > 1 ? "Select ALL that apply" : "Multiple choice") : q.type === "short" ? "Type the answer" : "Written answer";
+  let h = `<div class="topbar"><div><b>${esc(t ? t.title : "")}</b><div class="small muted">${esc(q.section)}${Z.kind !== "full" ? " · retry round" : ""}</div></div>
+    <div class="row">${Z.limit ? `<span id="timer" class="timer">⏱ ${fmtTime(Z.limit - (Date.now() - Z.start) / 1000)}</span>` : ""}
+    <button class="tiny" data-act="finish">${practice ? "End" : "Finish & grade"}</button></div></div>
+    <div class="bar"><i style="width:${pct((Z.idx + (locked ? 1 : 0)) / N)}%"></i></div>
+    <div class="card"><div class="spread small muted"><span>${q.type === "card" ? "Card" : "Question"} ${Z.idx + 1} of ${N}</span><span>${label}</span></div>`;
+
+  if (q.type === "card") {
+    h += `<div class="flashcard">${esc(q.prompt)}</div>`;
+    if (it.revealed) h += `<div class="flashcard back">${esc(q.model)}</div>`;
+    h += `<div class="actions">`;
+    if (!it.revealed) h += `<button data-act="skip">Skip</button><button class="primary" id="primary" data-act="reveal">Flip card</button>`;
+    else h += `<button data-act="selfGrade" data-v="0">✗ Didn't know it <span class="kbd">2</span></button><button class="primary" id="primary" data-act="selfGrade" data-v="1">✓ Knew it <span class="kbd">1</span></button>`;
+    h += `</div><p class="small muted">Press <span class="kbd">Space</span> to flip, then <span class="kbd">1</span> if you knew it or <span class="kbd">2</span> if you didn't.</p></div>`;
+    return h;
+  }
+
+  h += `<div class="prompt">${esc(q.prompt)}</div>`;
+  if (q.type === "mc") {
+    h += `<div class="choices">` + it.order.map((ci, k) => {
+      const ch = q.choices[ci], sel = it.resp.includes(ci);
+      let cls = "choice" + (sel ? " sel" : "");
+      if (showFb) cls = "choice" + (ch.correct ? " right" : sel ? " wrong" : "");
+      return `<button class="${cls}" data-act="pick" data-ci="${ci}" ${locked ? "disabled" : ""}><span class="key">${LETTERS[k]}</span><span>${esc(ch.text)}</span></button>`;
+    }).join("") + `</div><p class="small muted" style="margin-top:10px">Tip: press <span class="kbd">A</span>–<span class="kbd">${LETTERS[it.order.length - 1]}</span> to choose, <span class="kbd">Enter</span> to continue.</p>`;
+  } else if (q.type === "short") {
+    h += `<input type="text" id="ans" data-in="resp" value="${esc(it.resp)}" ${locked ? "disabled" : ""} autocomplete="off" spellcheck="false" placeholder="Type your answer, then press Enter">`;
+  } else {
+    h += `<textarea id="ans" data-in="resp" ${it.revealed ? "disabled" : ""} placeholder="Write your answer here. Then compare it with the model answer.">${esc(it.resp)}</textarea>`;
+    if (!it.revealed) h += `<p class="small muted">Press <span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> when you're done.</p>`;
+    else h += `<div class="fb ${it.self == null ? "mid" : it.self >= 1 ? "good" : it.self > 0 ? "mid" : "bad"}"><div class="verdict">Model answer</div><div class="model">${esc(q.model)}</div>
+        ${q.explanation ? `<p>${esc(q.explanation)}</p>` : ""}
+        <p><b>How did you do?</b> Be honest. This is only for you.</p>
+        <div class="row"><button data-act="selfGrade" data-v="1" class="${it.self === 1 ? "primary" : ""}">Got it all</button>
+        <button data-act="selfGrade" data-v="0.5" class="${it.self === 0.5 ? "primary" : ""}">Got part of it</button>
+        <button data-act="selfGrade" data-v="0" class="${it.self === 0 ? "primary" : ""}">Missed it</button></div></div>`;
+  }
+  if (showFb) {
+    const r = it.result, cls = r.status === "correct" ? "good" : r.status === "partial" ? "mid" : "bad";
+    h += `<div class="fb ${cls}"><div class="verdict">${VERDICT[r.status]}</div>
+      ${r.status !== "correct" ? `<p><b>Answer:</b> ${esc(correctText(q))}</p>` : ""}
+      ${r.note ? `<p class="small">${esc(r.note)}</p>` : ""}
+      ${q.explanation ? `<p style="white-space:pre-wrap">${esc(q.explanation)}</p>` : ""}
+      ${q.type === "short" && r.status === "wrong" ? `<button class="tiny" data-act="overrule">I was right; count it</button>` : ""}</div>`;
+  }
+  h += `<div class="actions">`;
+  if (practice) {
+    if (q.type === "free") {
+      if (!it.revealed) h += `<button data-act="skip">Skip</button><button class="primary" id="primary" data-act="reveal">Show model answer</button>`;
+      else h += `<button class="primary" id="primary" data-act="next" ${it.self == null ? "disabled" : ""}>${Z.idx < N - 1 ? "Next →" : "See results"}</button>`;
+    } else if (!it.done) h += `<button data-act="skip">Skip</button><button class="primary" id="primary" data-act="check">Check answer</button>`;
+    else h += `<button class="primary" id="primary" data-act="next">${Z.idx < N - 1 ? "Next →" : "See results"}</button>`;
+  } else {
+    if (q.type === "free" && !it.revealed) h += `<button data-act="reveal">Show model answer &amp; self-grade</button>`;
+    h += `<button data-act="flag">${it.flagged ? "Unflag" : "⚑ Flag"}</button>
+      <button data-act="go" data-i="${Z.idx - 1}" ${Z.idx === 0 ? "disabled" : ""}>← Back</button>
+      ${Z.idx < N - 1 ? `<button class="primary" id="primary" data-act="go" data-i="${Z.idx + 1}">Next →</button>` : `<button class="primary" id="primary" data-act="finish">Finish &amp; grade</button>`}`;
+  }
+  h += `</div>`;
+  if (!practice) {
+    h += `<div class="navgrid">` + Z.items.map((x, i) => {
+      const has = x.q.type === "mc" ? x.resp.length : (x.resp || "").trim();
+      return `<button class="${has ? "done" : ""} ${i === Z.idx ? "cur" : ""} ${x.flagged ? "flag" : ""}" data-act="go" data-i="${i}" title="Question ${i + 1}">${x.flagged ? "⚑" : i + 1}</button>`;
+    }).join("") + `</div><p class="small muted">Shaded = answered, ⚑ = flagged. Use <span class="kbd">←</span> <span class="kbd">→</span> to move around.</p>`;
+  }
+  return h + `</div>`;
+}
+
+function sectionBreakdown(items) {
+  const by = new Map();
+  items.forEach(it => { const s = by.get(it.q.section) || {n: 0, score: 0}; s.n++; s.score += it.result.score; by.set(it.q.section, s); });
+  return [...by.entries()];
+}
+
+function viewResults() {
+  const Z = S.quiz, t = getTest(Z.testId), N = Z.items.length, cards = Z.mode === "cards";
+  const missed = Z.items.filter(it => it.result.score < 1);
+  const ungraded = Z.items.filter(it => it.result.status === "ungraded").length;
+  const used = (Z.end - Z.start) / 1000;
+  const secs = sectionBreakdown(Z.items);
+  const st = statsFor(Z.testId);
+  let h = `<button class="link" data-act="home">← My subjects</button>`;
+  if (S.flash) h += `<div class="warnbox">${esc(S.flash)}</div>`;
+  h += `<div class="card"><div class="spread"><div><h2>${esc(t ? t.title : "Results")}</h2>
+      <p class="muted">${Z.kind === "full" ? "" : "Retry round · "}${cards ? "Flashcards" : Z.mode === "exam" ? "Exam mode" : "Practice mode"} · ${N} ${cards ? "card" : "question"}${N === 1 ? "" : "s"} · ${fmtTime(used)}</p></div>
+      <div style="text-align:right"><div class="big">${Z.pct}%</div><div class="muted">${Z.score % 1 ? Z.score.toFixed(1) : Z.score} / ${N}${cards ? " known" : " · " + letterGrade(Z.pct)}</div></div></div>
+      ${ungraded ? `<div class="warnbox">${ungraded} written answer(s) weren't self-graded, so they counted as 0.</div>` : ""}
+      ${secs.length > 1 ? `<h3>By section</h3>` + secs.map(([name, s]) => {
+        const p = pct(s.score / s.n);
+        return `<div class="secrow"><span class="small">${esc(name)}</span><div class="bar"><i style="width:${p}%;background:${p >= 80 ? "var(--good)" : p >= 60 ? "var(--warn)" : "var(--bad)"}"></i></div><b class="small" style="text-align:right">${p}%</b></div>`;
+      }).join("") : ""}
+      ${t ? `<p class="small muted">Overall mastery for this subject: <b>${pct(mastery(t))}%</b>${st.history.length > 1 ? " · Recent tests: " + st.history.slice(-8).map(x => x.pct + "%").join(" → ") : ""}</p>` : ""}
+      <div class="actions">
+        <button data-act="home">Home</button>
+        <button data-act="openReview">Review</button>
+        ${missed.length ? `<button data-act="retryMissed">Retry ${missed.length} missed (new questions)</button>` : ""}
+        <button class="primary" data-act="again">New ${cards ? "set" : "test"}</button>
+      </div></div>`;
+  if (Z.opts && Z.opts.planRef) h += Z.planCounted ? `<div class="okbox">\u2713 This counted as a planned study session. <button class="tiny" data-act="openPlanner">See your plan</button></div>` : `<div class="warnbox">This session didn't count toward your plan because less than half the questions were answered.</div>`;
+  if (!missed.length) h += `<div class="okbox">Perfect! Try Exam mode, a time limit, or only "Type the answer" for a bigger challenge.</div>`;
+  return h;
+}
+
+function viewReview() {
+  const Z = S.quiz;
+  let h = `<button class="link" data-act="backResults">← Back to results</button><div class="card"><div class="spread"><h2>Review</h2>
+    <label class="opt small"><input type="checkbox" ${S.onlyMissed ? "checked" : ""} data-act="toggleMissed"> Only show what I missed</label></div>`;
+  Z.items.forEach((it, i) => {
+    const r = it.result; if (S.onlyMissed && r.score >= 1) return;
+    const q = it.q;
+    h += `<div class="review-item ${r.status}"><div class="spread"><span class="small muted">${i + 1} · ${esc(q.section)}</span><span class="tag ${r.status}">${r.status}</span></div>
+      <div style="white-space:pre-wrap;font-weight:600;margin:4px 0">${esc(q.prompt)}</div>
+      <p class="small"><b>You:</b> <span style="white-space:pre-wrap">${esc(yourText(it))}</span></p>
+      ${q.type === "card" ? `<p class="small" style="white-space:pre-wrap"><b>Answer:</b> ${esc(q.model)}</p>` :
+        (r.status !== "correct" || q.type === "free") ? `<p class="small"><b>${q.type === "free" ? "Model answer" : "Correct answer"}:</b> <span style="white-space:pre-wrap">${esc(correctText(q))}</span></p>` : ""}
+      ${r.note ? `<p class="small muted">${esc(r.note)}</p>` : ""}
+      ${q.explanation ? `<p class="small muted" style="white-space:pre-wrap">${esc(q.explanation)}</p>` : ""}</div>`;
+  });
+  return h + `</div>`;
+}
+
+function viewStudy() {
+  const t = getTest(S.testId); if (!t) { S.view = "home"; return viewHome(); }
+  return `<button class="link" data-act="home">← My subjects</button>
+  <div class="card"><div class="spread"><h2 style="margin:0">${esc(t.title)}: Study notes</h2>
+    <div class="row"><button class="tiny" data-act="openSetup" data-id="${esc(t.id)}">Practice</button><button class="tiny" data-act="printNotes">Print</button></div></div>
+    <p class="small muted">Everything the app can quiz you on. Highlighted items are your weak spots.</p>
+    <input type="search" id="studySearch" data-in="study" placeholder="Search your notes…" value="${esc(S.studyQ)}">
+    <div id="studyBody">${studyBody(t)}</div></div>`;
+}
+function studyBody(t) {
+  const st = statsFor(t.id), qn = norm(S.studyQ || "");
+  const hit = (...xs) => !qn || xs.some(x => norm(x).includes(qn));
+  const wk = f => isWeak(st, f.id) ? " weak" : "";
+  let h = "", any = false;
+  t.sections.forEach(sec => {
+    let s = "";
+    const notes = t.notes.filter(n => n.section === sec && hit(n.text));
+    if (notes.length) s += `<ul>${notes.map(n => `<li>${esc(n.text)}</li>`).join("")}</ul>`;
+    const terms = t.facts.filter(f => f.section === sec && f.kind === "term" && hit(f.term, f.def, ...f.aliases));
+    if (terms.length) s += `<h4>Terms</h4><dl class="terms">${terms.map(f => `<dt><span class="${wk(f)}">${esc(f.term)}</span>${f.aliases.length ? ` <span class="muted small">(${esc(f.aliases.join(", "))})</span>` : ""}</dt><dd>${esc(f.def)}</dd>`).join("")}</dl>`;
+    t.tables.filter(tb => tb.section === sec).forEach(tb => {
+      const rows = tb.rows.map((r, i) => ({r, f: t.facts.find(f => f.kind === "row" && f.table === tb && f.row === i)})).filter(x => hit(tb.title, ...x.r));
+      if (!rows.length) return;
+      s += `<h4>${esc(tb.title)}</h4><div class="tablewrap"><table class="kt"><tr>${tb.headers.map(hd => `<th>${esc(hd.label)}</th>`).join("")}</tr>${rows.map(x => `<tr>${x.r.map((c, i) => `<td>${i === 0 ? `<b class="${x.f ? wk(x.f) : ""}">${esc(c)}</b>` : esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+    });
+    const orders = t.facts.filter(f => f.section === sec && f.kind === "order" && hit(f.title, ...f.items));
+    orders.forEach(f => { s += `<h4 class="${wk(f)}">${esc(f.title)}</h4><div class="chain">${f.items.map(esc).join(" → ")}</div>`; });
+    const groups = t.groups.filter(g => g.section === sec && hit(g.family, g.name, ...g.items));
+    const fams = [...new Set(groups.map(g => g.family))];
+    fams.forEach(fam => {
+      s += `<h4>${esc(fam || "Categories")}</h4>` + groups.filter(g => g.family === fam).map(g => {
+        const items = g.items.map(it => { const f = t.facts.find(ff => ff.kind === "group" && ff.group === g && ff.item === it); return `<span class="${f ? wk(f) : ""}">${esc(it)}</span>`; }).join(", ");
+        return `<div class="grp"><b>${esc(g.name)}:</b> ${items}</div>`;
+      }).join("");
+    });
+    const qs = t.facts.filter(f => f.section === sec && f.kind === "q");
+    const qShown = qs.filter(f => hit(f.q.prompt));
+    if (qShown.length && !qn) s += `<p class="small muted">+ ${qs.length} written/number question${qs.length === 1 ? "" : "s"} you'll see in practice tests.</p>`;
+    else if (qShown.length) s += `<h4>Questions</h4><ul class="small">${qShown.map(f => `<li>${esc(f.q.prompt.split("\n")[0])}</li>`).join("")}</ul>`;
+    if (s) { any = true; h += `<h3 class="sec-title">${esc(sec)}</h3>` + s; }
+  });
+  return any ? h : `<p class="muted">Nothing matches “${esc(S.studyQ)}”.</p>`;
+}
+
+function viewEdit() {
+  const t = getTest(S.testId);
+  const c = S.editCheck;
+  let res = "";
+  if (c) {
+    if (c.test) res += `<div class="okbox">✓ Looks good: ${c.test.facts.length} facts in ${c.test.sections.length} section(s).${c.test.id !== S.testId ? " <b>The title changed, so this will be saved as a new subject.</b>" : ""}</div>`;
+    if (c.errors.length) res += `<div class="errbox"><b>${c.errors.length} problem(s)${c.test ? " (those lines will be skipped)" : ""}:</b>\n${c.errors.slice(0, 15).map(esc).join("\n")}</div>`;
+    if (c.warnings.length) res += `<div class="warnbox small">${c.warnings.slice(0, 6).map(esc).join("<br>")}</div>`;
+  }
+  return `<button class="link" data-act="home">← My subjects</button>
+  <div class="card"><h2>Edit: ${esc(t ? t.title : "")}</h2>
+    <p class="small muted">Add or fix facts here. Each line is one fact. Quick reference:
+    <span class="kbd">* term :: definition</span> · <span class="kbd">@order Title: a; b; c</span> · <span class="kbd">@group Family &gt; Name: a; b</span> · <span class="kbd">@table Title</span> then <span class="kbd">| col | col</span> rows · <span class="kbd">@note fact</span>. See <b>How it works</b> for everything.</p>
+    ${t && t.builtin ? `<p class="small muted">This subject is built in. Saving keeps your edited version in this browser; you can undo it later.</p>` : ""}
+    <textarea class="code" id="editor" data-in="edit" spellcheck="false">${esc(S.editText)}</textarea>
+    ${res}
+    <div class="actions"><button data-act="openHelp">Format help</button><button data-act="checkEdit">Check</button><button class="primary" data-act="saveEdit">Save</button></div></div>`;
+}
+
+function viewHelp() {
+  return `<button class="link" data-act="home">\u2190 My subjects</button>
+  <div class="card"><h2>How Study Studio works</h2>
+    <h3>1. Build a study tool from your files</h3>
+    <p>Drop in your class files: a zip from Google Drive, Word documents, PowerPoints, Excel sheets, PDFs or text. The app reads them on your device. Then AI organizes everything into <b>facts</b>: terms, tables, timelines and categories. Use <b>Automatic</b> if you have an Anthropic API key, or the free <b>Claude chat</b> option (copy, paste into Claude, paste the answer back).</p>
+    <h3>2. Practice: the questions are new every time</h3>
+    <p>The app writes new questions from your facts each time. It flips the direction (term \u2192 definition and back), picks different wrong answers, switches between multiple choice, typing, true/false, select-all, odd-one-out and put-in-order, and makes up new numbers for math. Memorizing one question doesn't help, because next time it's asked a different way.</p>
+    <p><b>Smart mix</b> tracks every fact. Facts you miss come back more often. A fact counts as <b>mastered</b> after you get it right 3 times in a row.</p>
+    <h3>3. Plan</h3>
+    <p>In the <b>Planner</b>, add your exam dates and times, mark the important ones as priority, and block out busy times. The app spreads study sessions out (reviews get closer together as each exam gets near) and fits them around everything else. It never schedules studying between 8 PM and 8 AM, and by default studying is locked during those hours.</p>
+    <h3>4. Watch your progress</h3>
+    <p><b>Progress</b> shows your scores and mastery over time, every section, the facts you miss most, your study streak, and how ready you are for each exam.</p>
+    <h3>Your account</h3>
+    <p>Your account lives <b>on this device</b>. There's no email and no password reset, so remember your password. Download a backup in <b>Settings</b> now and then, and restore it on a new device.</p>
+    <h3>Sharing</h3>
+    <p><b>Share (download)</b> saves a subject as a text file. A friend can load it with <b>Import a shared subject</b> in their own account. They get the facts but none of your progress.</p>
+    <h3>Keyboard shortcuts</h3>
+    <p class="small"><span class="kbd">A</span>\u2013<span class="kbd">H</span> or <span class="kbd">1</span>\u2013<span class="kbd">8</span> choose \u00b7 <span class="kbd">Enter</span> check / next \u00b7 <span class="kbd">Space</span> flip a flashcard, then <span class="kbd">1</span> knew it / <span class="kbd">2</span> didn't \u00b7 <span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> submit a written answer \u00b7 <span class="kbd">\u2190</span> <span class="kbd">\u2192</span> move in Exam mode</p>
+    <details><summary class="small">Advanced: the knowledge pack format (for editing facts by hand)</summary><pre class="code">${esc(FORMAT_SPEC)}</pre></details>
+  </div>`;
+}
+
+function viewImport() {
+  const c = S.importCheck;
+  let res = "";
+  if (c) {
+    res += c.list.map(r => r.test ? `<div class="okbox">✓ <b>${esc(r.test.title)}</b>: ${r.test.facts.length} facts in ${r.test.sections.length} section(s)${getTest(r.test.id) ? " · <b>will replace the subject with this title</b>" : ""}</div>` : "").join("");
+    const errs = c.list.flatMap(r => r.errors), warns = c.list.flatMap(r => r.warnings);
+    if (errs.length) res += `<div class="errbox"><b>${errs.length} problem${errs.length === 1 ? "" : "s"} found${c.list.some(r => r.test) ? " (those lines will be skipped)" : ""}:</b>\n${errs.slice(0, 15).map(esc).join("\n")}${errs.length > 15 ? "\n…and " + (errs.length - 15) + " more" : ""}</div>`;
+    if (warns.length) res += `<div class="warnbox small">${warns.slice(0, 5).map(esc).join("<br>")}</div>`;
+    if (c.msg) res += `<div class="errbox">${esc(c.msg)}</div>`;
+  }
+  const canAdd = c && c.list.some(r => r.test);
+  return `<button class="link" data-act="home">← My subjects</button>
+  <div class="card"><h2>Import a shared subject</h2>
+    <p class="muted">Load a subject a friend shared with you (a <b>.txt</b> file from "Share"), or paste a knowledge pack. To make a new study tool from class files, use <b>Build a study tool</b> instead.</p>
+    <div class="drop" id="drop">Drag a file here, or <label style="color:var(--accent);cursor:pointer;text-decoration:underline">choose a file<input type="file" id="file" accept=".txt,.html,.htm,.md,text/plain,text/html" style="display:none"></label></div>
+    <h3>Or paste it</h3>
+    <textarea id="imp" class="code" data-in="import" placeholder="@test My Subject&#10;* Term :: definition&#10;@order Steps: one; two; three">${esc(S.importText)}</textarea>
+    ${res}
+    <div class="actions"><button data-act="openHelp">Format help</button><button data-act="checkImport">Check it</button>
+      <button class="primary" data-act="addImport" ${canAdd ? "" : "disabled"}>Add</button></div>
+  </div>`;
+}
+function checkImportText(text) {
+  text = String(text || "").trim();
+  if (!text) return {list: [], msg: "Paste a knowledge pack first."};
+  text = text.split("\n").filter(l => !/^\s*```/.test(l)).join("\n");
+  const packs = /class=["']?test-pack/.test(text) && /<script/i.test(text) ? extractPacksFromHtml(text) : [text];
+  if (!packs.length) return {list: [], msg: "That file doesn't contain any knowledge packs."};
+  return {list: packs.map(p => ({...parsePack(p), text: p.trim()}))};
+}
+function wireDrop(dropId, fileId, onText) {
+  const drop = document.getElementById(dropId), file = document.getElementById(fileId);
+  if (!drop || !file) return;
+  const readFile = f => { if (!f) return; const r = new FileReader(); r.onload = () => onText(String(r.result)); r.readAsText(f); };
+  file.addEventListener("change", () => readFile(file.files[0]));
+  ["dragenter", "dragover"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", ev => readFile(ev.dataTransfer.files[0]));
+}
+function saveImportedText(text) {
+  const r = parsePack(text); if (!r.test) return null;
+  store.imported = store.imported.filter(p => { const pt = parsePack(p.text).test; return !pt || pt.id !== r.test.id; });
+  store.imported.push({text: text.trim(), added: Date.now()});
+  saveStore(); loadTests();
+  return r.test;
+}
+
+/* ================================================================== actions */
+function readSetup() {
+  const t = getTest(S.testId), st = statsFor(t.id);
+  const secs = new Set([...document.querySelectorAll("input[name=sec]:checked")].map(x => x.value));
+  const mode = (document.querySelector("input[name=mode]:checked") || {}).value || "practice";
+  const focus = (document.querySelector("input[name=focus]:checked") || {}).value || "smart";
+  const styles = {}; document.querySelectorAll("input[name=sty]").forEach(x => styles[x.value] = x.checked);
+  const count = Math.max(1, parseInt(document.getElementById("count").value, 10) || 20);
+  const timer = mode === "cards" ? 0 : Math.max(0, parseFloat(document.getElementById("timer").value) || 0);
+  let facts = t.facts.filter(f => secs.has(f.section));
+  if (focus === "weak") facts = facts.filter(f => isWeak(st, f.id));
+  if (focus === "new") facts = facts.filter(f => !st.q[f.id]);
+  return {t, facts, count, styles, mode, focus, timer};
+}
+
+const act = {
+  home() { if (S.quiz && !S.quiz.end) clearInterval(S.quiz.timerId); S.view = "home"; S.confirmDel = null; render(); S.flash = ""; },
+  openHelp() { S.view = "help"; render(); },
+  openImport() { S.view = "import"; S.importCheck = null; render(); },
+  openSetup(el) { S.testId = el.dataset.id; S.view = "setup"; render(); },
+  openStudy(el) { if (studyLocked()) return lockMessage(); S.testId = el.dataset.id; S.studyQ = ""; S.view = "study"; render(); },
+  openEdit(el) { S.testId = el.dataset.id; const t = getTest(S.testId); S.editText = t.source; S.editCheck = null; S.view = "edit"; render(); },
+  printNotes() { window.print(); },
+  secAll() { document.querySelectorAll("input[name=sec]").forEach(x => x.checked = true); },
+  secNone() { document.querySelectorAll("input[name=sec]").forEach(x => x.checked = false); },
+  begin() {
+    if (studyLocked()) return lockMessage();
+    const o = readSetup(), msg = document.getElementById("setupMsg");
+    if (!Object.values(o.styles).some(Boolean) && o.mode !== "cards") { msg.innerHTML = `<div class="errbox">Pick at least one question type.</div>`; return; }
+    if (!o.facts.length) { msg.innerHTML = `<div class="errbox">No facts match those choices. Pick more sections or a different focus.</div>`; return; }
+    const qs = buildQuestions(o.t, o.facts, o.count, o.styles, o.mode === "cards", o.focus);
+    if (!qs.length) { msg.innerHTML = `<div class="errbox">Couldn't make questions with those question types. Try turning on more types.</div>`; return; }
+    startSession(o.t, qs, {mode: o.mode, timer: o.timer, styles: o.styles, focus: o.focus, kind: "full"});
+  },
+  quickWeak(el) {
+    if (studyLocked()) return lockMessage();
+    const t = getTest(el.dataset.id), st = statsFor(t.id); S.testId = t.id;
+    const facts = t.facts.filter(f => isWeak(st, f.id));
+    const styles = {mc: true, type: true, tf: true, multi: true, written: true};
+    startSession(t, buildQuestions(t, facts, facts.length, styles, false, "even"), {mode: "practice", styles, kind: "retry"});
+  },
+  quickCards(el) {
+    if (studyLocked()) return lockMessage();
+    const t = getTest(el.dataset.id); S.testId = t.id;
+    startSession(t, buildQuestions(t, t.facts, Math.min(20, t.facts.length), {}, true, "smart"), {mode: "cards", kind: "full"});
+  },
+  pick(el) {
+    const Z = S.quiz, it = Z.items[Z.idx], ci = +el.dataset.ci;
+    if (Z.mode !== "exam" && it.done) return;
+    if (it.q.correctCount > 1) it.resp = it.resp.includes(ci) ? it.resp.filter(x => x !== ci) : [...it.resp, ci];
+    else it.resp = [ci];
+    render();
+  },
+  check() {
+    const Z = S.quiz, it = Z.items[Z.idx];
+    const empty = it.q.type === "mc" ? !it.resp.length : !(it.resp || "").trim();
+    if (empty) { const el = document.querySelector(".actions"); if (el && !document.getElementById("needAns")) el.insertAdjacentHTML("beforebegin", `<div id="needAns" class="warnbox small">Choose or type an answer first, or press Skip.</div>`); return; }
+    it.result = gradeItem(it); it.done = true; render();
+  },
+  skip() {
+    const Z = S.quiz, it = Z.items[Z.idx];
+    it.resp = it.q.type === "mc" ? [] : ""; it.self = null; it.result = {score: 0, status: "skipped"}; it.done = true; it.revealed = true;
+    act.next();
+  },
+  next() { const Z = S.quiz; if (Z.idx < Z.items.length - 1) { Z.idx++; render(); } else finishQuiz(); },
+  go(el) { const Z = S.quiz, i = +el.dataset.i; if (i >= 0 && i < Z.items.length) { Z.idx = i; render(); } },
+  flag() { const it = S.quiz.items[S.quiz.idx]; it.flagged = !it.flagged; render(); },
+  reveal() {
+    const it = S.quiz.items[S.quiz.idx];
+    if (it.q.type === "free" && !(it.resp || "").trim()) { const el = document.querySelector(".actions"); if (el && !document.getElementById("needAns")) el.insertAdjacentHTML("beforebegin", `<div id="needAns" class="warnbox small">Write your answer first (even a rough one), or press Skip. Writing it out is what helps you remember.</div>`); return; }
+    it.revealed = true; render();
+  },
+  selfGrade(el) {
+    const Z = S.quiz, it = Z.items[Z.idx];
+    it.self = parseFloat(el.dataset.v); it.result = gradeItem(it); it.done = true;
+    if (it.q.type === "card") act.next(); else render();
+  },
+  overrule() { const it = S.quiz.items[S.quiz.idx]; it.result = {score: 1, status: "correct", note: "You marked this one correct yourself."}; render(); },
+  finish() {
+    const Z = S.quiz;
+    const open = Z.items.filter(it => Z.mode !== "exam" ? !it.done : (it.q.type === "mc" ? !it.resp.length : !(it.resp || "").trim())).length;
+    const btn = document.querySelector('[data-act="finish"]');
+    if (open && !Z.confirmFinish) { Z.confirmFinish = true; if (btn) btn.textContent = open + " left. Click again to finish"; return; }
+    Z.confirmFinish = false; finishQuiz();
+  },
+  openReview() { S.view = "review"; render(); },
+  backResults() { S.view = "results"; render(); },
+  toggleMissed(el) { S.onlyMissed = el.checked; render(); },
+  retryMissed() {
+    const Z = S.quiz, t = getTest(Z.testId);
+    const ids = new Set(Z.items.filter(it => it.result.score < 1).map(it => it.q.fid));
+    const facts = t.facts.filter(f => ids.has(f.id));
+    const cards = Z.mode === "cards";
+    const styles = Z.opts.styles || {mc: true, type: true, tf: true, multi: true, written: true};
+    startSession(t, buildQuestions(t, facts, facts.length, styles, cards, "even"), {...Z.opts, timer: 0, kind: "retry"});
+  },
+  again() { const Z = S.quiz; if (Z && Z.mode === "cards") act.quickCards({dataset: {id: Z.testId}}); else { S.view = "setup"; render(); } },
+  checkImport() { S.importCheck = checkImportText(S.importText); render(); },
+  addImport() {
+    const c = checkImportText(S.importText); const added = [];
+    c.list.forEach(r => { if (r.test) { saveImportedText(r.text); added.push(r.test.title + " (" + r.test.facts.length + " facts)"); } });
+    S.importText = ""; S.importCheck = null; S.view = "home";
+    S.flash = "Added: " + added.join(", ") + (storageOk ? "" : ". Warning: this browser can't save, so it will disappear when you close the tab.");
+    render(); S.flash = "";
+  },
+  checkEdit() { S.editCheck = parsePack(S.editText); render(); },
+  saveEdit() {
+    const r = parsePack(S.editText);
+    if (!r.test) { S.editCheck = r; render(); return; }
+    saveImportedText(S.editText);
+    S.flash = "Saved “" + r.test.title + "” (" + r.test.facts.length + " facts)." + (r.errors.length ? " " + r.errors.length + " line(s) with problems were skipped." : "");
+    S.view = "home"; S.editCheck = null; render(); S.flash = "";
+  },
+  exportTest(el) { const t = getTest(el.dataset.id); download(t.source + "\n", slug(t.title) + ".txt"); },
+  deleteTest(el) {
+    const id = el.dataset.id;
+    if (S.confirmDel !== id) { S.confirmDel = id; render(); return; }
+    store.imported = store.imported.filter(p => { const pt = parsePack(p.text).test; return !pt || pt.id !== id; });
+    saveStore(); loadTests(); S.confirmDel = null; S.flash = "Done."; render(); S.flash = "";
+  },
+  resetStats(el) {
+    const id = el.dataset.id;
+    if (S.confirmDel !== "stats:" + id) { S.confirmDel = "stats:" + id; render(); return; }
+    delete store.stats[id]; saveStore(); S.confirmDel = null; S.flash = "Progress reset."; render(); S.flash = "";
+  },
+  copyPrompt(el) { copyText(FORMAT_SPEC, el); }
+};
+
+/* ================================================================== study planner */
+const DEFAULT_SETTINGS = {sessionLen: 30, dailyMax: 120, breakMin: 10, quietStart: "20:00", quietEnd: "08:00", lock: true};
+function plan() {
+  const p = store.plan || (store.plan = {});
+  p.exams = p.exams || []; p.blocks = p.blocks || []; p.done = p.done || {};
+  p.settings = Object.assign({}, DEFAULT_SETTINGS, p.settings || {});
+  return p;
+}
+const toMin = s => { const [h, m] = String(s || "0:0").split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+const fromMin = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const dkey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const parseDay = k => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+const addDays = (k, n) => { const d = parseDay(k); d.setDate(d.getDate() + n); return dkey(d); };
+const dayDiff = (a, b) => Math.round((parseDay(b) - parseDay(a)) / 86400000);
+function fmtClock(m) { let h = Math.floor(m / 60) % 24; const mm = m % 60, ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return h + ":" + String(mm).padStart(2, "0") + " " + ap; }
+function fmtDay(k) {
+  const t = dkey(new Date());
+  if (k === t) return "Today";
+  if (k === addDays(t, 1)) return "Tomorrow";
+  return parseDay(k).toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric"});
+}
+function examDate(e) { const [y, m, d] = e.date.split("-").map(Number); const mi = toMin(e.time); return new Date(y, m - 1, d, Math.floor(mi / 60), mi % 60); }
+function untilText(e) {
+  const ms = examDate(e) - Date.now(); if (ms <= 0) return "done";
+  const days = dayDiff(dkey(new Date()), e.date);
+  if (days === 0) { const h = Math.round(ms / 3600000); return h <= 1 ? "in under an hour" : "in " + h + " hours"; }
+  return days === 1 ? "tomorrow" : "in " + days + " days";
+}
+function quietIntervals(s) { const a = toMin(s.quietStart), b = toMin(s.quietEnd); if (a === b) return []; return a > b ? [[0, b], [a, 1440]] : [[a, b]]; }
+function inQuiet(date, s) { const m = date.getHours() * 60 + date.getMinutes(); return quietIntervals(s).some(([x, y]) => m >= x && m < y); }
+function studyLocked() { const s = plan().settings; return s.lock && inQuiet(new Date(), s); }
+function quietText(s) { return fmtClock(toMin(s.quietStart)) + " to " + fmtClock(toMin(s.quietEnd)); }
+function subtract(free, cut) {
+  const out = [];
+  free.forEach(([a, b]) => {
+    if (cut[1] <= a || cut[0] >= b) { out.push([a, b]); return; }
+    if (cut[0] > a) out.push([a, cut[0]]);
+    if (cut[1] < b) out.push([cut[1], b]);
+  });
+  return out;
+}
+function blocksOn(k, p) {
+  const wd = parseDay(k).getDay();
+  return p.blocks.filter(b => b.repeat === "weekly" ? (b.days || []).includes(wd) : b.date === k);
+}
+function blockRange(b) { const s = toMin(b.start), e = toMin(b.end); return [s, e <= s ? 1440 : e]; }
+function sessionsNeeded(e) {
+  const t = e.testId && getTest(e.testId);
+  let n;
+  if (t) { n = Math.round(3 + (t.facts.length / 40) * (1 - 0.7 * mastery(t))); n = Math.max(3, Math.min(12, n)); }
+  else n = 5;
+  if (e.priority) n = Math.round(n * 1.5);
+  return Math.max(1, n + (e.adjust || 0));
+}
+const OFFSETS = [1, 2, 4, 6, 9, 13, 18, 24, 31, 40, 50, 62, 75, 90];
+function sessionKind(off) { return off <= 1 ? "final" : off <= 5 ? "mixed" : "learn"; }
+const KIND_LABEL = {learn: "Learn: practice with feedback", mixed: "Mixed practice: weak spots first", final: "Final review: timed exam mode"};
+
+/* Pick which days to study for one exam: reviews get closer together as the exam gets near
+   (1, 2, 4, 6, 9, 13… days before), which is spaced repetition. */
+function targetDays(e, remaining, todayK, s) {
+  const span = dayDiff(todayK, e.date);
+  if (remaining <= 0 || span < 0) return [];
+  const examMin = toMin(e.time);
+  const sameDayOk = examMin - 30 - toMin(s.quietEnd) >= s.sessionLen;
+  const allowed = [];
+  for (let off = 1; off <= span; off++) allowed.push(off);
+  if (sameDayOk) allowed.push(0);
+  if (!allowed.length) return [];
+  let offs = OFFSETS.filter(o => o <= span).slice(0, remaining);
+  if (offs.length < remaining) {
+    const rest = allowed.filter(o => !offs.includes(o)).sort((a, b) => (a === 0) - (b === 0) || a - b);
+    offs = offs.concat(rest.slice(0, remaining - offs.length));
+  }
+  let i = 0;
+  while (offs.length < remaining) { offs.push(allowed[i % allowed.length]); i++; }
+  return offs.map(off => ({off, day: addDays(e.date, -off)}));
+}
+
+function computePlan() {
+  const p = plan(), s = p.settings, now = new Date(), todayK = dkey(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const exams = p.exams.filter(e => examDate(e) > now).sort((a, b) => examDate(a) - examDate(b));
+  const info = {}, reqs = [];
+  const doneToday = Object.values(p.done).flat().filter(d => dkey(new Date(d.at)) === todayK).length;
+  exams.forEach(e => {
+    const needed = sessionsNeeded(e), done = (p.done[e.id] || []).length;
+    const remaining = Math.max(0, needed - done);
+    info[e.id] = {needed, done, remaining, planned: 0, unplaced: 0};
+    targetDays(e, remaining, todayK, s).forEach(d => reqs.push({e, day: d.day, off: d.off}));
+  });
+  reqs.sort((a, b) => a.day.localeCompare(b.day) || (b.e.priority ? 1 : 0) - (a.e.priority ? 1 : 0) || examDate(a.e) - examDate(b.e));
+
+  const days = {};
+  const state = k => {
+    if (days[k]) return days[k];
+    let free = [[0, 1440]];
+    quietIntervals(s).forEach(q => free = subtract(free, q));
+    blocksOn(k, p).forEach(b => free = subtract(free, blockRange(b)));
+    p.exams.filter(e => e.date === k).forEach(e => { const st = toMin(e.time); free = subtract(free, [st - 30, st + (+e.duration || 60)]); });
+    if (k === todayK) free = subtract(free, [0, Math.ceil((nowMin + 5) / 15) * 15]);
+    return days[k] = {free, used: k === todayK ? doneToday * s.sessionLen : 0, list: []};
+  };
+  const tryPlace = (r, k) => {
+    if (k < todayK || k > r.e.date) return false;
+    const st = state(k), len = s.sessionLen;
+    if (st.used + len > s.dailyMax) return false;
+    if (st.list.filter(x => x.e === r.e).length >= 2) return false;
+    const limit = k === r.e.date ? toMin(r.e.time) - 30 : 1440;
+    for (const [a, b] of st.free) {
+      const end = a + len;
+      if (end <= b && end <= limit) {
+        const ses = {e: r.e, day: k, start: a, end, kind: sessionKind(dayDiff(k, r.e.date)), moved: k !== r.day};
+        st.list.push(ses); st.used += len;
+        st.free = subtract(st.free, [a, end + s.breakMin]);
+        return true;
+      }
+    }
+    return false;
+  };
+  const sessions = [];
+  reqs.forEach(r => {
+    let ok = tryPlace(r, r.day);
+    const span = dayDiff(todayK, r.e.date);
+    for (let d = 1; !ok && d <= span + 1; d++) ok = tryPlace(r, addDays(r.day, -d)) || tryPlace(r, addDays(r.day, d));
+    if (ok) info[r.e.id].planned++; else info[r.e.id].unplaced++;
+  });
+  Object.values(days).forEach(st => sessions.push(...st.list));
+  sessions.sort((a, b) => a.day.localeCompare(b.day) || a.start - b.start);
+  const warnings = exams.filter(e => info[e.id].unplaced).map(e =>
+    "Not enough free study time before “" + e.title + "”: " + info[e.id].unplaced + " session" + (info[e.id].unplaced === 1 ? "" : "s") + " couldn't fit. Free up some busy time, raise the daily study limit, or mark fewer exams as priority.");
+  return {sessions, info, warnings, exams};
+}
+
+/* ---------- planner views ---------- */
+function planHomeCard() {
+  const p = plan(), s = p.settings;
+  let h = `<div class="card plan-card"><div class="spread"><h2 style="margin:0">📅 Study plan</h2><button data-act="openPlanner">Open planner</button></div>`;
+  if (studyLocked()) h += `<div class="warnbox" style="margin-top:10px">🌙 Study hours are over. Studying is off from ${quietText(s)}. Get some rest! <span class="small">(You can change this in the planner settings.)</span></div>`;
+  if (!p.exams.some(e => examDate(e) > new Date())) return h + `<p class="muted">Add your exam and test dates, and the app will plan when to study for each one, spaced out and fitted around your schedule.</p></div>`;
+  const pl = computePlan(), next = pl.sessions[0];
+  if (next) {
+    const today = next.day === dkey(new Date());
+    h += `<p style="margin-top:10px"><b>Next:</b> ${esc(next.e.title)}${next.e.priority ? " ★" : ""} · ${esc(KIND_LABEL[next.kind])}<br><span class="muted">${fmtDay(next.day)}, ${fmtClock(next.start)}–${fmtClock(next.end)}</span></p>
+      ${today ? `<div class="row">${next.e.testId && getTest(next.e.testId) ? `<button class="primary" data-act="planStart" data-exam="${esc(next.e.id)}" data-kind="${next.kind}">Start now</button>` : ""}<button data-act="planDone" data-exam="${esc(next.e.id)}">Mark done</button></div>` : ""}`;
+  } else h += `<p class="muted" style="margin-top:10px">No more sessions planned. You're caught up!</p>`;
+  h += `<div class="small muted" style="margin-top:8px">${pl.exams.slice(0, 4).map(e => `${e.priority ? "★ " : ""}${esc(e.title)}: <b>${untilText(e)}</b>${readiness(e) != null ? " (" + readiness(e) + "% ready)" : ""}`).join(" · ")}</div>`;
+  if (pl.warnings.length) h += `<div class="warnbox small">${pl.warnings.length} exam(s) don't have enough study time. Open the planner for details.</div>`;
+  return h + `</div>`;
+}
+
+function viewPlanner() {
+  const p = plan(), s = p.settings, pl = computePlan(), now = new Date(), todayK = dkey(now);
+  const W = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  let h = `
+    <div class="spread"><div><h1>Study planner</h1><p class="muted">Add your exams and busy times. The app spaces out study sessions for every exam, gives priority exams more time, and never schedules anything from ${quietText(s)}.</p></div></div>`;
+  if (S.flash) h += `<div class="flash">${esc(S.flash)}</div>`;
+  pl.warnings.forEach(w => h += `<div class="warnbox">${esc(w)}</div>`);
+
+  // ---- agenda
+  const lastDay = pl.exams.length ? pl.exams[pl.exams.length - 1].date : todayK;
+  const horizon = S.planAll ? Math.max(0, dayDiff(todayK, lastDay)) : Math.min(13, Math.max(0, dayDiff(todayK, lastDay)));
+  h += `<div class="card"><div class="spread"><h2 style="margin:0">Schedule</h2>
+    <div class="row">${pl.sessions.length ? `<button class="tiny" data-act="exportIcs">Add to my calendar (.ics)</button>` : ""}</div></div>`;
+  if (!pl.exams.length) h += `<p class="muted">Add an exam below to see your plan.</p>`;
+  else {
+    for (let i = 0; i <= horizon; i++) {
+      const k = addDays(todayK, i), items = [];
+      pl.sessions.filter(x => x.day === k).forEach(x => items.push({t: x.start, html:
+        `<div class="ag-item ses${x.e.priority ? " prio" : ""}"><span class="ag-time">${fmtClock(x.start)}–${fmtClock(x.end)}</span>
+         <span class="grow"><b>${esc(x.e.title)}</b>${x.e.priority ? " ★" : ""}<br><span class="small muted">${esc(KIND_LABEL[x.kind])}${x.moved ? " · moved to fit your schedule" : ""}</span></span>
+         ${k === todayK ? `<span class="row">${x.e.testId && getTest(x.e.testId) ? `<button class="tiny primary" data-act="planStart" data-exam="${esc(x.e.id)}" data-kind="${x.kind}">Start</button>` : ""}<button class="tiny" data-act="planDone" data-exam="${esc(x.e.id)}">Done</button></span>` : ""}</div>`}));
+      blocksOn(k, p).forEach(b => items.push({t: toMin(b.start), html: `<div class="ag-item busy"><span class="ag-time">${fmtClock(toMin(b.start))}–${fmtClock(blockRange(b)[1] % 1440 === 0 && blockRange(b)[1] === 1440 ? 1440 : blockRange(b)[1])}</span><span class="grow">${esc(b.title)} <span class="small muted">(busy)</span></span></div>`}));
+      p.exams.filter(e => e.date === k).forEach(e => items.push({t: toMin(e.time), html: `<div class="ag-item exam"><span class="ag-time">${fmtClock(toMin(e.time))}</span><span class="grow"><b>EXAM: ${esc(e.title)}</b>${e.priority ? " ★" : ""}</span></div>`}));
+      Object.entries(p.done).forEach(([id, arr]) => arr.filter(d => dkey(new Date(d.at)) === k).forEach(d => {
+        const e = p.exams.find(x => x.id === id); const dt = new Date(d.at);
+        items.push({t: dt.getHours() * 60 + dt.getMinutes(), html: `<div class="ag-item donei"><span class="ag-time">${fmtClock(dt.getHours() * 60 + dt.getMinutes())}</span><span class="grow">✓ Studied ${esc(e ? e.title : "an exam")}</span></div>`});
+      }));
+      if (!items.length) continue;
+      items.sort((a, b) => a.t - b.t);
+      h += `<div class="ag-day"><div class="ag-head">${fmtDay(k)} <span class="muted small">${k === todayK ? parseDay(k).toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric"}) : ""}</span></div>${items.map(x => x.html).join("")}</div>`;
+    }
+    if (dayDiff(todayK, lastDay) > 13) h += `<button class="link" data-act="togglePlanAll">${S.planAll ? "Show the next 2 weeks only" : "Show the whole plan, up to your last exam"}</button>`;
+    if (!pl.sessions.length && !pl.warnings.length) h += `<p class="muted">You've finished every planned session. Nice work! You can add sessions to an exam below if you want more practice.</p>`;
+  }
+  h += `</div>`;
+
+  // ---- exams
+  const subjOpts = S.tests.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join("");
+  h += `<div class="card"><h2>Exams &amp; tests</h2>`;
+  const upcoming = p.exams.slice().sort((a, b) => examDate(a) - examDate(b));
+  if (!upcoming.length) h += `<p class="muted small">None yet.</p>`;
+  upcoming.forEach(e => {
+    const past = examDate(e) <= now, inf = pl.info[e.id], t = e.testId && getTest(e.testId);
+    h += `<div class="exam-row${past ? " past" : ""}">
+      <div class="grow"><b>${esc(e.title)}</b> ${e.priority ? `<span class="pill">★ Priority</span>` : ""}<br>
+        <span class="small muted">${parseDay(e.date).toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric", year: "numeric"})} at ${fmtClock(toMin(e.time))} · ${past ? "finished" : untilText(e)}${t ? " \u00b7 linked to " + esc(t.title) + (past ? "" : " \u00b7 <b>" + readiness(e) + "% ready</b>") : " \u00b7 no subject linked"}</span>
+        ${inf ? `<br><span class="small">Study sessions: <b>${inf.done}</b> done, <b>${inf.planned}</b> planned${inf.unplaced ? `, <span style="color:var(--bad)">${inf.unplaced} couldn't fit</span>` : ""}</span>` : ""}</div>
+      <div class="row">${past ? "" : `<button class="tiny" data-act="examAdjust" data-id="${esc(e.id)}" data-d="-1" title="Fewer sessions">−</button><button class="tiny" data-act="examAdjust" data-id="${esc(e.id)}" data-d="1" title="More sessions">+</button>
+        <button class="tiny" data-act="examPrio" data-id="${esc(e.id)}">${e.priority ? "Unmark priority" : "★ Mark priority"}</button>`}
+        <button class="tiny danger" data-act="examDel" data-id="${esc(e.id)}">${S.confirmDel === "exam:" + e.id ? "Click again to remove" : "Remove"}</button></div></div>`;
+  });
+  h += `<h3>Add an exam or test</h3>
+    <div class="form-grid">
+      <label>Subject<select id="exSubj"><option value="">Other (no subject in the app)</option>${subjOpts}</select></label>
+      <label>Name<input type="text" id="exTitle" placeholder="e.g. Biology Final"></label>
+      <label>Date<input type="date" id="exDate" min="${todayK}"></label>
+      <label>Start time<input type="time" id="exTime" value="09:00"></label>
+      <label>Length (minutes)<input type="number" id="exDur" value="90" min="10" max="600"></label>
+      <label class="opt" style="align-self:end"><input type="checkbox" id="exPrio"> ★ Priority (more study time)</label>
+    </div><div id="exMsg"></div>
+    <div class="actions"><button class="primary" data-act="examAdd">Add exam</button></div></div>`;
+
+  // ---- busy blocks
+  h += `<div class="card"><h2>Busy times</h2><p class="small muted">Block out school, practice, work, or anything else. Nothing gets scheduled during these times.</p>`;
+  if (!p.blocks.length) h += `<p class="muted small">None yet.</p>`;
+  p.blocks.forEach(b => {
+    h += `<div class="exam-row"><div class="grow"><b>${esc(b.title)}</b><br><span class="small muted">${b.repeat === "weekly" ? "Every " + (b.days || []).slice().sort().map(d => W[d]).join(", ") : parseDay(b.date).toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric"})} · ${fmtClock(toMin(b.start))}–${fmtClock(toMin(b.end))}</span></div>
+      <button class="tiny danger" data-act="blockDel" data-id="${esc(b.id)}">Remove</button></div>`;
+  });
+  h += `<h3>Add a busy time</h3>
+    <div class="form-grid">
+      <label>What is it?<input type="text" id="bkTitle" placeholder="e.g. Soccer practice"></label>
+      <label>Repeats<select id="bkRepeat" data-act2="bkRepeat"><option value="weekly">Every week</option><option value="once">Just once</option></select></label>
+      <label>From<input type="time" id="bkStart" value="15:30"></label>
+      <label>To<input type="time" id="bkEnd" value="17:30"></label>
+    </div>
+    <div id="bkDaysWrap" class="row small" style="margin-top:8px">${W.map((w, i) => `<label class="opt"><input type="checkbox" name="bkDay" value="${i}" ${i >= 1 && i <= 5 ? "" : ""}> ${w}</label>`).join("")}</div>
+    <div id="bkDateWrap" style="display:none;margin-top:8px"><label class="small">Date<input type="date" id="bkDate" min="${todayK}"></label></div>
+    <div id="bkMsg"></div>
+    <div class="actions"><button data-act="blockSchool">Quick add: school (Mon–Fri, 8:00 AM–3:00 PM)</button><button class="primary" data-act="blockAdd">Add busy time</button></div></div>`;
+
+  // ---- settings
+  h += `<div class="card"><h2>Settings</h2>
+    <div class="form-grid">
+      <label>Study session length (minutes)<input type="number" id="stLen" value="${s.sessionLen}" min="10" max="120"></label>
+      <label>Most studying per day (minutes)<input type="number" id="stMax" value="${s.dailyMax}" min="15" max="600"></label>
+      <label>Break between sessions (minutes)<input type="number" id="stBreak" value="${s.breakMin}" min="0" max="60"></label>
+      <label>No studying from<input type="time" id="stQs" value="${s.quietStart}"></label>
+      <label>until<input type="time" id="stQe" value="${s.quietEnd}"></label>
+      <label class="opt" style="align-self:end"><input type="checkbox" id="stLock" ${s.lock ? "checked" : ""}> Lock practice during these hours</label>
+    </div>
+    <div class="actions"><button class="primary" data-act="settingsSave">Save settings</button></div></div>`;
+  return h;
+}
+
+function exportIcs() {
+  const pl = computePlan(), p = plan();
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const dt = (k, m) => k.replace(/-/g, "") + "T" + fromMin(Math.min(m, 1439)).replace(":", "") + "00";
+  const escI = t => String(t).replace(/[\\;,]/g, c => "\\" + c).replace(/\n/g, "\\n");
+  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Study Studio//EN", "CALSCALE:GREGORIAN"];
+  pl.sessions.forEach((x, i) => L.push("BEGIN:VEVENT", "UID:study-" + x.e.id + "-" + x.day + "-" + x.start + "@studystudio", "DTSTAMP:" + stamp,
+    "DTSTART:" + dt(x.day, x.start), "DTEND:" + dt(x.day, x.end), "SUMMARY:" + escI("Study: " + x.e.title), "DESCRIPTION:" + escI(KIND_LABEL[x.kind] + " (planned by Study Studio)"), "END:VEVENT"));
+  p.exams.filter(e => examDate(e) > new Date()).forEach(e => L.push("BEGIN:VEVENT", "UID:exam-" + e.id + "@studystudio", "DTSTAMP:" + stamp,
+    "DTSTART:" + dt(e.date, toMin(e.time)), "DTEND:" + dt(e.date, toMin(e.time) + (+e.duration || 60)), "SUMMARY:" + escI("EXAM: " + e.title), "END:VEVENT"));
+  L.push("END:VCALENDAR");
+  download(L.join("\r\n"), "study-plan.ics", "text/calendar");
+}
+
+function lockMessage() { S.flash = "🌙 Studying is off from " + quietText(plan().settings) + ". Get some rest, and come back in the morning! (You can change this in the planner settings.)"; S.view = "home"; render(); S.flash = ""; }
+
+Object.assign(act, {
+  openPlanner() { S.view = "planner"; S.confirmDel = null; render(); },
+  togglePlanAll() { S.planAll = !S.planAll; S.keepScroll = true; render(); S.keepScroll = false; },
+  exportIcs() { exportIcs(); },
+  examAdd() {
+    const p = plan(), v = id => document.getElementById(id).value.trim(), msg = document.getElementById("exMsg");
+    const testId = v("exSubj"), t = testId && getTest(testId);
+    const title = v("exTitle") || (t ? t.title : "");
+    const e = {id: "e" + Date.now().toString(36), title, testId, date: v("exDate"), time: v("exTime") || "09:00", duration: +v("exDur") || 90, priority: document.getElementById("exPrio").checked, adjust: 0};
+    if (!e.title) { msg.innerHTML = `<div class="errbox">Give the exam a name or pick a subject.</div>`; return; }
+    if (!e.date) { msg.innerHTML = `<div class="errbox">Pick the exam date.</div>`; return; }
+    if (examDate(e) <= new Date()) { msg.innerHTML = `<div class="errbox">That date and time has already passed.</div>`; return; }
+    p.exams.push(e); saveStore();
+    S.flash = "Added “" + e.title + "”. Your plan has been updated."; render(); S.flash = "";
+  },
+  examDel(el) {
+    const id = el.dataset.id;
+    if (S.confirmDel !== "exam:" + id) { S.confirmDel = "exam:" + id; S.keepScroll = true; render(); S.keepScroll = false; return; }
+    const p = plan(); p.exams = p.exams.filter(e => e.id !== id); delete p.done[id]; saveStore(); S.confirmDel = null; S.keepScroll = true; render(); S.keepScroll = false;
+  },
+  examPrio(el) { const e = plan().exams.find(x => x.id === el.dataset.id); if (e) { e.priority = !e.priority; saveStore(); } S.keepScroll = true; render(); S.keepScroll = false; },
+  examAdjust(el) {
+    const e = plan().exams.find(x => x.id === el.dataset.id); if (!e) return;
+    const base = sessionsNeeded({...e, adjust: 0});
+    e.adjust = Math.max(1 - base, Math.min(20, (e.adjust || 0) + +el.dataset.d)); saveStore();
+    S.keepScroll = true; render(); S.keepScroll = false;
+  },
+  blockAdd() {
+    const p = plan(), v = id => document.getElementById(id).value.trim(), msg = document.getElementById("bkMsg");
+    const repeat = v("bkRepeat") === "once" ? "once" : "weekly";
+    const days = [...document.querySelectorAll("input[name=bkDay]:checked")].map(x => +x.value);
+    const b = {id: "b" + Date.now().toString(36), title: v("bkTitle") || "Busy", repeat, days, date: v("bkDate"), start: v("bkStart"), end: v("bkEnd")};
+    if (!b.start || !b.end) { msg.innerHTML = `<div class="errbox">Enter a start and end time.</div>`; return; }
+    if (repeat === "weekly" && !days.length) { msg.innerHTML = `<div class="errbox">Pick at least one day of the week.</div>`; return; }
+    if (repeat === "once" && !b.date) { msg.innerHTML = `<div class="errbox">Pick the date.</div>`; return; }
+    p.blocks.push(b); saveStore(); S.flash = "Added busy time “" + b.title + "”."; render(); S.flash = "";
+  },
+  blockSchool() {
+    const p = plan();
+    p.blocks.push({id: "b" + Date.now().toString(36), title: "School", repeat: "weekly", days: [1, 2, 3, 4, 5], start: "08:00", end: "15:00"});
+    saveStore(); S.flash = "Added school hours. Remove it and add your own times if yours are different."; render(); S.flash = "";
+  },
+  blockDel(el) { const p = plan(); p.blocks = p.blocks.filter(b => b.id !== el.dataset.id); saveStore(); S.keepScroll = true; render(); S.keepScroll = false; },
+  settingsSave() {
+    const p = plan(), n = (id, lo, hi, d) => Math.max(lo, Math.min(hi, parseInt(document.getElementById(id).value, 10) || d));
+    p.settings = {sessionLen: n("stLen", 10, 120, 30), dailyMax: n("stMax", 15, 600, 120), breakMin: n("stBreak", 0, 60, 10),
+      quietStart: document.getElementById("stQs").value || "20:00", quietEnd: document.getElementById("stQe").value || "08:00", lock: document.getElementById("stLock").checked};
+    saveStore(); S.flash = "Settings saved. Your plan has been updated."; render(); S.flash = "";
+  },
+  planStart(el) {
+    if (studyLocked()) return lockMessage();
+    const e = plan().exams.find(x => x.id === el.dataset.exam), t = e && getTest(e.testId); if (!t) return;
+    const kind = el.dataset.kind, s = plan().settings, styles = {mc: true, type: true, tf: true, multi: true, written: true};
+    S.testId = t.id;
+    const n = kind === "final" ? Math.min(40, Math.max(15, Math.round(s.sessionLen * 0.9))) : kind === "mixed" ? 20 : 15;
+    const qs = buildQuestions(t, t.facts, n, styles, false, "smart");
+    startSession(t, qs, {mode: kind === "final" ? "exam" : "practice", timer: kind === "final" ? Math.max(5, s.sessionLen - 5) : 0, styles, focus: "smart", kind: "full", planRef: e.id});
+  },
+  planDone(el) {
+    const p = plan(), id = el.dataset.exam;
+    (p.done[id] = p.done[id] || []).push({at: Date.now(), manual: true}); saveStore();
+    S.flash = "Nice! Marked one study session as done."; S.keepScroll = true; render(); S.keepScroll = false; S.flash = "";
+  }
+});
+document.addEventListener("change", e => {
+  if (e.target.id === "bkRepeat") {
+    const once = e.target.value === "once";
+    document.getElementById("bkDaysWrap").style.display = once ? "none" : "";
+    document.getElementById("bkDateWrap").style.display = once ? "" : "none";
+  }
+});
+
+/* ================================================================== accounts (stored on this device) */
+const ACCOUNTS_KEY = "studyStudio.accounts.v1", DATA_PREFIX = "studyStudio.data.v1.", REMEMBER_KEY = "studyStudio.remember", SESSION_KEY = "studyStudio.session";
+function readAccounts() { try { return JSON.parse(localStorage.getItem(ACCOUNTS_KEY)) || {users: {}}; } catch (e) { return {users: {}}; } }
+function writeAccounts(a) { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(a)); }
+const b64 = buf => { let s = ""; new Uint8Array(buf).forEach(b => s += String.fromCharCode(b)); return btoa(s); };
+function randSalt() { const a = new Uint8Array(16); crypto.getRandomValues(a); return b64(a); }
+function sha256hex(str) {
+  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const bytes = new TextEncoder().encode(str), l = bytes.length, withPad = ((l + 9 + 63) >> 6) << 6, m = new Uint8Array(withPad);
+  m.set(bytes); m[l] = 0x80; const dv = new DataView(m.buffer); dv.setUint32(withPad - 4, l * 8); dv.setUint32(withPad - 8, Math.floor(l / 0x20000000));
+  let h = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]; const w = new Uint32Array(64);
+  const r = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < withPad; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) { const s0 = r(w[i-15],7) ^ r(w[i-15],18) ^ (w[i-15] >>> 3), s1 = r(w[i-2],17) ^ r(w[i-2],19) ^ (w[i-2] >>> 10); w[i] = (w[i-16] + s0 + w[i-7] + s1) | 0; }
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (hh + (r(e,6) ^ r(e,11) ^ r(e,25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0, t2 = ((r(a,2) ^ r(a,13) ^ r(a,22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    h = h.map((x, i) => (x + [a, b, c, d, e, f, g, hh][i]) | 0);
+  }
+  return h.map(x => (x >>> 0).toString(16).padStart(8, "0")).join("");
+}
+async function hashPassword(pw, salt, algo) {
+  if (algo !== "sha256x" && window.crypto && crypto.subtle) {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 150000, hash: "SHA-256"}, key, 256);
+    return {algo: "pbkdf2", hash: b64(bits)};
+  }
+  if (algo === "pbkdf2") throw new Error("This browser can't check this password. Open the app in Chrome.");
+  let h = salt + "|" + pw; for (let i = 0; i < 20000; i++) h = sha256hex(h);
+  return {algo: "sha256x", hash: h};
+}
+function loadUserData(u) {
+  let d = {};
+  try { const raw = localStorage.getItem(DATA_PREFIX + u.toLowerCase()); if (raw) d = JSON.parse(raw); } catch (e) {}
+  d.imported = d.imported || []; d.stats = d.stats || {}; d.account = d.account || {};
+  return d;
+}
+function login(username, remember) {
+  currentUser = username; store = loadUserData(username); plan(); loadTests();
+  try {
+    if (remember) localStorage.setItem(REMEMBER_KEY, username); else localStorage.removeItem(REMEMBER_KEY);
+    sessionStorage.setItem(SESSION_KEY, username);
+  } catch (e) {}
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  S.view = "home"; S.authMsg = ""; render();
+}
+function viewLogin() {
+  const create = S.authMode === "create";
+  const n = Object.keys(readAccounts().users).length;
+  return `<div class="auth-wrap"><div class="card auth-card">
+    <div class="brand-big">📚 Study Studio</div>
+    <p class="muted" style="text-align:center">Turn your class files into a study tool that quizzes you, plans your studying, and tracks your progress.</p>
+    <div class="tabs"><button class="${create ? "" : "on"}" data-act="authMode" data-m="signin">Sign in</button><button class="${create ? "on" : ""}" data-act="authMode" data-m="create">Create account</button></div>
+    ${S.authMsg ? `<div class="errbox">${esc(S.authMsg)}</div>` : ""}
+    <label class="fl">Username<input type="text" id="auUser" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="${create ? "Pick a username" : "Your username"}"></label>
+    <label class="fl">Password<input type="password" id="auPass" autocomplete="${create ? "new-password" : "current-password"}"></label>
+    ${create ? `<label class="fl">Type the password again<input type="password" id="auPass2" autocomplete="new-password"></label>` : ""}
+    <label class="opt small"><input type="checkbox" id="auRemember" checked> Keep me signed in on this device</label>
+    <div class="actions"><button class="primary" id="primary" data-act="${create ? "createAccount" : "signIn"}">${create ? "Create account" : "Sign in"}</button></div>
+    <p class="small muted" style="margin-top:14px">${create ? "No email needed. Your account and everything in it are saved <b>on this device only</b>. There's no way to reset a forgotten password, so write it down somewhere safe. Use <b>Settings → Download backup</b> to move your stuff to another device." : n ? "" : "First time here? Click <b>Create account</b>."}</p>
+  </div></div>`;
+}
+Object.assign(act, {
+  authMode(el) { S.authMode = el.dataset.m; S.authMsg = ""; render(); },
+  async signIn() {
+    const u = document.getElementById("auUser").value.trim(), pw = document.getElementById("auPass").value;
+    const rem = document.getElementById("auRemember").checked;
+    const acc = readAccounts().users[u.toLowerCase()];
+    if (!u || !pw) { S.authMsg = "Enter your username and password."; return render(); }
+    if (!acc) { S.authMsg = "There's no account called “" + u + "” on this device."; return render(); }
+    try {
+      const h = await hashPassword(pw, acc.salt, acc.algo);
+      if (h.hash !== acc.hash) { S.authMsg = "That password isn't right."; return render(); }
+    } catch (e) { S.authMsg = e.message; return render(); }
+    login(acc.username, rem);
+  },
+  async createAccount() {
+    const u = document.getElementById("auUser").value.trim(), pw = document.getElementById("auPass").value, pw2 = document.getElementById("auPass2").value;
+    const rem = document.getElementById("auRemember").checked;
+    if (!/^[A-Za-z0-9_.-]{3,20}$/.test(u)) { S.authMsg = "Usernames need 3–20 characters: letters, numbers, dots, dashes or underscores."; return render(); }
+    const a = readAccounts();
+    if (a.users[u.toLowerCase()]) { S.authMsg = "That username is already used on this device. Pick another one."; return render(); }
+    if (pw.length < 6) { S.authMsg = "Use a password with at least 6 characters."; return render(); }
+    if (pw !== pw2) { S.authMsg = "The two passwords don't match."; return render(); }
+    const salt = randSalt(), h = await hashPassword(pw, salt);
+    a.users[u.toLowerCase()] = {username: u, salt, algo: h.algo, hash: h.hash, created: Date.now()};
+    try { writeAccounts(a); } catch (e) { S.authMsg = "This browser won't let the app save, so accounts can't be created here."; return render(); }
+    login(u, rem);
+    S.flash = "Welcome, " + u + "! Start by building your first study tool from your class files."; render(); S.flash = "";
+  },
+  logout() {
+    if (S.quiz && S.quiz.timerId) clearInterval(S.quiz.timerId);
+    try { localStorage.removeItem(REMEMBER_KEY); sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+    currentUser = null; store = {imported: [], stats: {}}; S.tests = []; S.quiz = null; S.build = null; S.view = "login"; S.authMode = "signin"; render();
+  }
+});
+
+/* ================================================================== reading files in the browser */
+const decodeUtf8 = u8 => new TextDecoder("utf-8").decode(u8);
+const xmlDoc = s => new DOMParser().parseFromString(s, "application/xml");
+async function inflate(u8, fmt) { const s = new Blob([u8]).stream().pipeThrough(new DecompressionStream(fmt)); return new Uint8Array(await new Response(s).arrayBuffer()); }
+function readZip(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let e = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error("this isn't a readable zip file");
+  const n = dv.getUint16(e + 10, true); let off = dv.getUint32(e + 16, true); const out = [];
+  for (let k = 0; k < n; k++) {
+    if (dv.getUint32(off, true) !== 0x02014b50) break;
+    const method = dv.getUint16(off + 10, true), csize = dv.getUint32(off + 20, true), nlen = dv.getUint16(off + 28, true), xlen = dv.getUint16(off + 30, true), clen = dv.getUint16(off + 32, true), loff = dv.getUint32(off + 42, true);
+    const name = decodeUtf8(u8.subarray(off + 46, off + 46 + nlen)); off += 46 + nlen + xlen + clen;
+    if (name.endsWith("/")) continue;
+    out.push({name, get: async () => {
+      const ln = dv.getUint16(loff + 26, true), lx = dv.getUint16(loff + 28, true), start = loff + 30 + ln + lx, data = u8.subarray(start, start + csize);
+      if (method === 0) return data.slice();
+      if (method === 8) return inflate(data, "deflate-raw");
+      throw new Error("uses a compression type the app can't open");
+    }});
+  }
+  return out;
+}
+const textOf = (node, tag) => [...node.getElementsByTagName(tag)].map(t => t.textContent).join("");
+async function docxText(entries) {
+  const f = entries.find(e => e.name === "word/document.xml"); if (!f) throw new Error("no document inside");
+  const doc = xmlDoc(decodeUtf8(await f.get())), lines = [];
+  const para = p => {
+    let s = "";
+    p.querySelectorAll("*").forEach(n => { if (n.nodeName === "w:t") s += n.textContent; else if (n.nodeName === "w:tab") s += "\t"; else if (n.nodeName === "w:br") s += "\n"; });
+    const style = p.getElementsByTagName("w:pStyle")[0], val = style ? style.getAttribute("w:val") || "" : "";
+    if (/heading|title/i.test(val) && s.trim()) s = "## " + s;
+    else if (p.getElementsByTagName("w:numPr").length && s.trim()) s = "• " + s;
+    return s;
+  };
+  const walk = node => {
+    for (const c of node.children) {
+      if (c.nodeName === "w:p") lines.push(para(c));
+      else if (c.nodeName === "w:tbl") {
+        for (const tr of c.getElementsByTagName("w:tr")) lines.push([...tr.getElementsByTagName("w:tc")].map(tc => [...tc.getElementsByTagName("w:p")].map(para).join(" ").trim()).join(" | "));
+        lines.push("");
+      } else walk(c);
+    }
+  };
+  walk(doc.getElementsByTagName("w:body")[0] || doc.documentElement);
+  return lines.join("\n");
+}
+async function pptxText(entries) {
+  const num = n => +((n.match(/(\d+)\.xml$/) || [0, 0])[1]);
+  const slides = entries.filter(e => /^ppt\/slides\/slide\d+\.xml$/.test(e.name)).sort((a, b) => num(a.name) - num(b.name));
+  const notes = Object.fromEntries(entries.filter(e => /^ppt\/notesSlides\/notesSlide\d+\.xml$/.test(e.name)).map(e => [num(e.name), e]));
+  if (!slides.length) throw new Error("no slides inside");
+  const out = [];
+  for (const s of slides) {
+    const doc = xmlDoc(decodeUtf8(await s.get()));
+    const ps = [...doc.getElementsByTagName("a:p")].map(p => textOf(p, "a:t")).filter(t => t.trim());
+    out.push("--- Slide " + num(s.name) + " ---", ...ps);
+    const nt = notes[num(s.name)];
+    if (nt) {
+      const nd = xmlDoc(decodeUtf8(await nt.get()));
+      const np = [...nd.getElementsByTagName("a:p")].map(p => textOf(p, "a:t")).filter(t => t.trim() && !/^\d+$/.test(t.trim()));
+      if (np.length) out.push("Speaker notes: " + np.join(" "));
+    }
+  }
+  return out.join("\n");
+}
+async function xlsxText(entries) {
+  const ss = entries.find(e => e.name === "xl/sharedStrings.xml");
+  const shared = ss ? [...xmlDoc(decodeUtf8(await ss.get())).getElementsByTagName("si")].map(si => textOf(si, "t")) : [];
+  const sheets = entries.filter(e => /^xl\/worksheets\/sheet\d+\.xml$/.test(e.name));
+  if (!sheets.length) throw new Error("no sheets inside");
+  const out = [];
+  for (const sh of sheets) {
+    const doc = xmlDoc(decodeUtf8(await sh.get())); let rows = 0;
+    out.push("--- " + sh.name.replace(/^.*\//, "").replace(".xml", "") + " ---");
+    for (const row of doc.getElementsByTagName("row")) {
+      if (rows++ > 3000) break;
+      const cells = [...row.getElementsByTagName("c")].map(c => {
+        const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0];
+        if (t === "s") return shared[+(v ? v.textContent : -1)] || "";
+        if (t === "inlineStr") return textOf(c, "t");
+        return v ? v.textContent : "";
+      });
+      if (cells.some(x => x.trim())) out.push(cells.join(" | "));
+    }
+  }
+  return out.join("\n");
+}
+async function pdfText(u8) {
+  let raw = ""; for (let i = 0; i < u8.length; i += 65536) raw += String.fromCharCode.apply(null, u8.subarray(i, i + 65536));
+  const out = []; const re = /stream\r?\n/g; let m;
+  while ((m = re.exec(raw))) {
+    const start = m.index + m[0].length, end = raw.indexOf("endstream", start); if (end < 0) break;
+    const dict = raw.slice(Math.max(0, raw.lastIndexOf("<<", m.index) - 10), m.index);
+    if (/\/(Subtype\s*\/Image|Type\s*\/XObject|Length1|FontFile)/.test(dict)) { re.lastIndex = end; continue; }
+    let data = u8.subarray(start, end);
+    let content;
+    try {
+      if (/FlateDecode/.test(dict)) { try { data = await inflate(data, "deflate"); } catch (e) { data = await inflate(data.subarray(2), "deflate-raw"); } }
+      else if (/\/Filter/.test(dict)) { re.lastIndex = end; continue; }
+      content = ""; for (let i = 0; i < data.length; i += 65536) content += String.fromCharCode.apply(null, data.subarray(i, i + 65536));
+    } catch (e) { re.lastIndex = end; continue; }
+    if (!/(Tj|TJ)/.test(content)) { re.lastIndex = end; continue; }
+    out.push(pdfOps(content));
+    re.lastIndex = end;
+  }
+  return out.join("\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n");
+}
+function pdfOps(c) {
+  let i = 0, line = "", text = "", arr = null; const stack = [];
+  const flush = () => { if (line.trim()) text += line.trim() + "\n"; line = ""; };
+  const lit = () => {
+    let depth = 1, s = ""; i++;
+    while (i < c.length && depth) {
+      const ch = c[i];
+      if (ch === "\\") { const n = c[i + 1]; const map = {n: "\n", r: "", t: "\t", b: "", f: "", "(": "(", ")": ")", "\\": "\\"};
+        if (n in map) { s += map[n]; i += 2; continue; }
+        const o = /^[0-7]{1,3}/.exec(c.slice(i + 1, i + 4)); if (o) { s += String.fromCharCode(parseInt(o[0], 8)); i += 1 + o[0].length; continue; }
+        i += 2; continue; }
+      if (ch === "(") depth++; else if (ch === ")") { depth--; if (!depth) break; }
+      s += ch; i++;
+    }
+    i++; return s;
+  };
+  const hex = () => { let e = c.indexOf(">", i); if (e < 0) e = c.length; const h = c.slice(i + 1, e).replace(/\s/g, ""); i = e + 1; let s = "";
+    const bytes = []; for (let k = 0; k < h.length; k += 2) bytes.push(parseInt(h.substr(k, 2).padEnd(2, "0"), 16));
+    if (bytes.length % 2 === 0 && bytes.filter((b, k) => k % 2 === 0 && b === 0).length >= bytes.length / 4) { for (let k = 0; k < bytes.length; k += 2) s += String.fromCharCode(bytes[k] * 256 + bytes[k + 1]); }
+    else bytes.forEach(b => s += String.fromCharCode(b));
+    return s; };
+  let guard = 0;
+  while (i < c.length && guard++ < 5e6) {
+    const prev = i;
+    const ch = c[i];
+    if (ch === "(") { const s = lit(); if (arr) arr.push(s); else stack.push(s); continue; }
+    if (ch === "<" && c[i + 1] !== "<") { const s = hex(); if (arr) arr.push(s); else stack.push(s); continue; }
+    if (ch === "[") { arr = []; i++; continue; }
+    if (ch === "]") { stack.push(arr || []); arr = null; i++; continue; }
+    if (/[\d.\-]/.test(ch)) { const mm = /^-?\d*\.?\d+/.exec(c.slice(i, i + 20)); if (mm) { if (arr) { if (parseFloat(mm[0]) < -180) arr.push(" "); } else stack.push(parseFloat(mm[0])); i += mm[0].length; continue; } }
+    if (/[A-Za-z'"*]/.test(ch)) {
+      const mm = /^[A-Za-z'"*]+/.exec(c.slice(i, i + 4)); const op = mm[0]; i += op.length;
+      if (op === "Tj" || op === "'" || op === '"') { if (op !== "Tj") flush(); const s = stack.pop(); if (typeof s === "string") line += s; }
+      else if (op === "TJ") { const a = stack.pop(); if (Array.isArray(a)) line += a.join(""); }
+      else if (op === "T*" || op === "ET") flush();
+      else if (op === "Td" || op === "TD") { const y = stack[stack.length - 1]; if (typeof y === "number" && Math.abs(y) > 0.5) flush(); else if (line && !line.endsWith(" ")) line += " "; }
+      else if (op === "Tm") flush();
+      stack.length = 0; continue;
+    }
+    i++;
+    if (i <= prev) i = prev + 1;
+  }
+  flush(); return text;
+}
+const ATTACH_MIME = {pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp"};
+const READABLE = ["png", "jpg", "jpeg", "gif", "webp", "zip", "docx", "pptx", "xlsx", "pdf", "txt", "md", "csv", "tsv", "html", "htm", "rtf", "json"];
+async function extractFile(name, u8, depth = 0) {
+  const base = name.replace(/^.*\//, ""), ext = (base.match(/\.([a-z0-9]+)$/i) || [0, ""])[1].toLowerCase();
+  if (/^(__MACOSX|\.)/.test(base) || name.includes("__MACOSX/")) return [];
+  const attach = () => u8.length > 20 * 1024 * 1024 ? [{name, status: "skipped", note: "too large for the AI to read (over 20 MB)", words: 0, text: ""}]
+    : [{name, status: "attach", words: 0, text: "", data: u8, mime: ATTACH_MIME[ext], note: ext === "pdf" ? "scanned or special PDF: the AI will read it directly" : "picture: the AI will read it directly"}];
+  const one = (text, note) => {
+    const t = String(text || "").replace(/\u0000/g, "").replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim();
+    const words = t ? t.split(/\s+/).length : 0;
+    const letters = (t.match(/[A-Za-z]/g) || []).length;
+    if (!words) return ext === "pdf" ? attach() : [{name, status: "skipped", note: note || "no readable text found", words: 0, text: ""}];
+    if (ext === "pdf" && letters < t.length * 0.4) return attach();
+    return [{name, status: "ok", words, text: t}];
+  };
+  try {
+    if (ext === "zip") {
+      if (depth > 2) return [{name, status: "skipped", note: "too many zips inside zips", words: 0, text: ""}];
+      const entries = readZip(u8), out = [];
+      for (const e of entries) {
+        const eb = e.name.replace(/^.*\//, ""), ee = (eb.match(/\.([a-z0-9]+)$/i) || [0, ""])[1].toLowerCase();
+        if (/^(__MACOSX|\.)/.test(eb) || e.name.includes("__MACOSX/")) continue;
+        if (!READABLE.includes(ee)) { out.push({name: e.name, status: "skipped", note: skipNote(ee), words: 0, text: ""}); continue; }
+        out.push(...await extractFile(e.name, await e.get(), depth + 1));
+      }
+      return out.length ? out : [{name, status: "skipped", note: "the zip was empty", words: 0, text: ""}];
+    }
+    if (ext === "docx") return one(await docxText(readZip(u8)));
+    if (ext === "pptx") return one(await pptxText(readZip(u8)));
+    if (ext === "xlsx") return one(await xlsxText(readZip(u8)));
+    if (ext === "pdf") return one(await pdfText(u8));
+    if (ext === "html" || ext === "htm") { const d = new DOMParser().parseFromString(decodeUtf8(u8), "text/html"); d.querySelectorAll("script,style").forEach(x => x.remove()); return one(d.body ? d.body.innerText || d.body.textContent : ""); }
+    if (ext === "rtf") return one(decodeUtf8(u8).replace(/\\par[d]?/g, "\n").replace(/\{\\\*[^}]*\}|\\[a-z]+-?\d* ?|[{}]/g, ""));
+    if (["txt", "md", "csv", "tsv", "json"].includes(ext)) return one(decodeUtf8(u8));
+    if (["png", "jpg", "jpeg", "gif", "webp"].includes(ext)) return u8.length > 5 * 1024 * 1024 ? [{name, status: "skipped", note: "picture is too large (over 5 MB)", words: 0, text: ""}] : attach();
+    return [{name, status: "skipped", note: skipNote(ext), words: 0, text: ""}];
+  } catch (e) { return [{name, status: "skipped", note: "couldn't be read (" + e.message + ")", words: 0, text: ""}]; }
+}
+function skipNote(ext) {
+  if (["heic", "bmp", "tif", "tiff"].includes(ext)) return "this picture format can't be read; save it as JPG or PNG";
+  if (["doc", "ppt", "xls"].includes(ext)) return "old Office format; open it and save as ." + ext + "x first";
+  if (["mp4", "mov", "mp3", "m4a"].includes(ext)) return "videos and audio can't be read";
+  return "this file type can't be read";
+}
+
+/* ================================================================== AI builder */
+const FORMAT_SPEC = `KNOWLEDGE PACK FORMAT (one instruction per line):
+@test Title                      first line
+@subject Subject name
+@description One-line summary
+@section Unit or topic name      groups everything below it
+@note A key rule, formula, date or fact (shown in study notes)
+* Term | alias :: definition that makes sense on its own
+@table Table title               then rows that start with "|"
+| Thing | Property [question using {name}] [question using {value}] | Property
+| Row 1 | value | value
+| Row 2 | value | value
+| Row 3 | value | value
+   (first column = the thing; templates in [ ] are optional; add [-] to a header to keep that column out of quizzes)
+@order Title: first; second; third; fourth          (steps, timelines, sequences)
+@group Family > Category A: item; item; item        (classification; 2+ categories per family, no shared items)
+@group Family > Category B: item; item; item
+? Free-response question
+> Model answer line (the student self-grades against it)
+? Multiple-choice question
++ correct choice
+- wrong choice
+! Explanation
+? Number question with {a:2..9} and {b:10..20 step 2}: what is a × b?
+= {a*b}
+! {a} × {b} = {a*b}
+# comment`;
+
+function buildPrompt(b, files, part, parts, existingSections, attached) {
+  const mats = files.map(f => "--- File: " + f.name + " ---\n" + f.text).join("\n\n") + (attached && attached.length ? "\n\n(Also read the attached file" + (attached.length > 1 ? "s" : "") + ": " + attached.map(a => a.name).join(", ") + ".)" : "");
+  return `You are turning a student's class materials into a "knowledge pack" for the Study Studio app. The app stores FACTS and writes its own quiz questions from them (multiple choice in both directions, typing, true/false, select-all, odd-one-out, put-in-order, flashcards), so the pack must capture the information itself, not a list of quiz questions.
+
+${FORMAT_SPEC}
+
+WHAT TO DO
+- The first line must be exactly: @test ${b.name}
+- Read ALL the materials below and capture everything a test could ask about: key terms and definitions, processes and their steps, sequences and timelines, categories and examples, comparisons, formulas, people, dates, causes and effects, and important examples.
+- Organize it into @section blocks by unit or topic. Use the materials' own unit and chapter names when they have them.
+- Put most of the information into facts: * terms, @table (anything with several properties, such as organelles and their functions, characters and their traits, or events with dates and causes), @order (steps, timelines, cycles) and @group families (classification and examples). Add @note lines for rules, formulas and key ideas.
+- Write every definition and table cell so it makes sense on its own. Give tables at least 3 rows.
+- Add 1–2 free-response "?" questions with ">" model answers per section, and number templates for any calculations.
+- Only include information from the materials, plus standard background knowledge needed to explain it. Don't invent class-specific details.
+- Plain text only. Use Unicode for formulas (C₆H₁₂O₆, H⁺, →, ×, °C).
+${b.notes ? "\nNOTES FROM THE STUDENT: " + b.notes + "\n" : ""}${parts > 1 ? `\nThese materials are PART ${part} OF ${parts}. Cover only what is in this part; the other parts are handled separately.\n` : ""}${existingSections && existingSections.length ? `\nThe subject already has these sections. Reuse these exact names when the new material fits one: ${existingSections.join("; ")}\n` : ""}
+Reply with ONLY the knowledge pack, inside one code block.
+
+=== MATERIALS ===
+${mats}`;
+}
+function chunkFiles(files, max) {
+  const pieces = [];
+  files.forEach(f => {
+    if (f.text.length <= max) { pieces.push(f); return; }
+    const paras = f.text.split(/\n(?=\S)/); let cur = "", k = 1;
+    paras.forEach(p => { if (cur.length + p.length > max && cur) { pieces.push({name: f.name + " (part " + k++ + ")", text: cur}); cur = ""; } cur += (cur ? "\n" : "") + p; });
+    if (cur) pieces.push({name: f.name + (k > 1 ? " (part " + k + ")" : ""), text: cur});
+  });
+  const chunks = []; let cur = [], len = 0;
+  pieces.forEach(p => { if (len + p.text.length > max && cur.length) { chunks.push(cur); cur = []; len = 0; } cur.push(p); len += p.text.length; });
+  if (cur.length) chunks.push(cur);
+  return chunks;
+}
+function packFromReply(t) {
+  t = String(t || "");
+  const lines = t.split("\n"), fenced = []; let inside = false, cur = [];
+  lines.forEach(l => { if (/^\s*```/.test(l)) { if (inside) { fenced.push(cur.join("\n")); cur = []; } inside = !inside; } else if (inside) cur.push(l); });
+  if (inside && cur.length) fenced.push(cur.join("\n"));
+  const blocks = fenced.filter(b => /^\s*(@test|@section|\*|@table|@order|@group|\?)/m.test(b));
+  if (blocks.length) t = blocks.join("\n");
+  const i = t.search(/^\s*@test\b/m); return (i >= 0 ? t.slice(i) : t).trim();
+}
+function stripHeader(t) { return t.split("\n").filter(l => !/^\s*@(test|title|subject|description)\b/.test(l)).join("\n").trim(); }
+const MODELS = [["claude-sonnet-5-5", "Claude Sonnet 5.5 (recommended)"], ["claude-haiku-5-5", "Claude Haiku 5.5 (cheaper and faster)"], ["claude-opus-5-5", "Claude Opus 5.5 (most thorough, costs more)"]];
+async function callClaude(key, model, prompt, onText) {
+  let res;
+  try {
+    res = await fetch("https://api.anthropic.com/v1/messages", {method: "POST", headers: {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json", "anthropic-dangerous-direct-browser-access": "true"},
+      body: JSON.stringify({model, max_tokens: 16000, stream: true, messages: [{role: "user", content: prompt}]})});
+  } catch (e) { throw new Error("Couldn't reach the AI service. You might be offline, or your network (for example a school network) may block api.anthropic.com. You can use the free copy-and-paste option instead."); }
+  if (!res.ok) {
+    let msg = ""; try { const j = await res.json(); msg = j.error && j.error.message || ""; } catch (e) {}
+    if (res.status === 401) throw new Error("The API key wasn't accepted. Check that you copied the whole key.");
+    if (res.status === 429) throw new Error("The AI service is busy or your key hit its limit. Wait a minute and try again. " + msg);
+    if (res.status === 400 && /credit|balance/i.test(msg)) throw new Error("Your Anthropic account is out of credit. " + msg);
+    throw new Error("The AI service returned an error (" + res.status + "). " + msg);
+  }
+  const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "", out = "";
+  for (;;) {
+    const {done, value} = await reader.read(); if (done) break;
+    buf += dec.decode(value, {stream: true}); let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line.startsWith("data:")) continue;
+      let ev; try { ev = JSON.parse(line.slice(5)); } catch (e) { continue; }
+      if (ev.type === "content_block_delta" && ev.delta && ev.delta.type === "text_delta") { out += ev.delta.text; onText(out); }
+      else if (ev.type === "error") throw new Error("The AI stopped with an error: " + (ev.error && ev.error.message || "unknown"));
+    }
+  }
+  return out;
+}
+function buildAttachments() { return S.build.files.filter(f => f.status === "attach"); }
+function buildParts() {
+  const text = chunkFiles(buildFiles(), 90000), att = buildAttachments(), groups = []; let cur = [], size = 0;
+  att.forEach(a => { if (size + a.data.length > 15 * 1024 * 1024 && cur.length) { groups.push(cur); cur = []; size = 0; } cur.push(a); size += a.data.length; });
+  if (cur.length) groups.push(cur);
+  const n = Math.max(text.length, groups.length), parts = [];
+  for (let i = 0; i < n; i++) parts.push({files: text[i] || [], att: groups[i] || []});
+  return parts;
+}
+function u8b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); }
+function newBuild(mode, targetId) {
+  const t = targetId && getTest(targetId);
+  S.build = {mode: mode || "new", targetId: targetId || null, name: t ? t.title : "", notes: "", files: [], pasted: "", reply: "", check: null, busy: false, log: "", error: ""};
+}
+function buildFiles() { const b = S.build, f = b.files.filter(x => x.status === "ok"); if (b.pasted.trim()) f.push({name: "Pasted notes", text: b.pasted.trim(), status: "ok", words: b.pasted.trim().split(/\s+/).length}); return f; }
+function viewBuilder() {
+  if (!S.build) newBuild();
+  const b = S.build, files = buildFiles(), words = files.reduce((s, f) => s + f.words, 0);
+  const target = b.mode === "add" && getTest(b.targetId);
+  const atts = buildAttachments(), parts = (files.length || atts.length) ? buildParts() : [];
+  const key = store.account.apiKey || "";
+  let h = `<button class="link" data-act="home">← My subjects</button>
+  <div class="card"><h2>${target ? "Add files to “" + esc(target.title) + "”" : "Build a study tool"}</h2>
+    <p class="muted">Drop in your class files (a zip downloaded from Google Drive works great) and AI will organize everything into one study tool: terms, tables, timelines, categories and practice questions.</p>
+    ${target ? "" : `<label class="fl">Subject name<input type="text" id="bdName" data-in="bdName" value="${esc(b.name)}" placeholder="e.g. Biology – Fall Final"></label>`}
+    <label class="fl">Anything the AI should know? <span class="muted">(optional)</span><textarea id="bdNotes" data-in="bdNotes" style="min-height:60px" placeholder="e.g. The final covers units 1–4. Focus on vocabulary and the labs.">${esc(b.notes)}</textarea></label>
+    <h3>1. Add your files</h3>
+    <div class="drop" id="bdDrop">Drag files or zip folders here, or <label style="color:var(--accent);cursor:pointer;text-decoration:underline">choose files<input type="file" id="bdFile" multiple accept=".zip,.docx,.pptx,.xlsx,.pdf,.txt,.md,.csv,.html,.htm,.rtf" style="display:none"></label>
+      <div class="small" style="margin-top:6px">Works with: zip, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PDF, text. <b>Google Drive tip:</b> select your files or folder → right-click → Download. Drive zips them and converts Docs, Slides and Sheets automatically.</div></div>
+    ${b.reading ? `<p class="muted">Reading files…</p>` : ""}
+    ${b.files.length ? `<div class="filelist">${b.files.map((f, i) => `<div class="fileitem ${f.status}"><span class="grow">${f.status === "ok" ? "\u2713" : f.status === "attach" ? "\ud83d\udcce" : "\u26a0"} ${esc(f.name)}</span><span class="small muted">${f.status === "ok" ? f.words.toLocaleString() + " words" : esc(f.note)}</span><button class="tiny" data-act="bdRemove" data-i="${i}" title="Remove">✕</button></div>`).join("")}</div>` : ""}
+    <details ${b.pasted ? "open" : ""}><summary class="small">Or paste notes or text</summary><textarea id="bdPaste" data-in="bdPaste" style="min-height:100px" placeholder="Paste class notes, a study guide, vocabulary lists…">${esc(b.pasted)}</textarea></details>
+    <p class="small"><b>${files.length}</b> readable file${files.length === 1 ? "" : "s"} · <b>${words.toLocaleString()}</b> words${atts.length ? ` \u00b7 <b>${atts.length}</b> file${atts.length === 1 ? "" : "s"} for the AI to read directly \ud83d\udcce` : ""}${parts.length > 1 ? ` \u00b7 the AI will work through it in <b>${parts.length} parts</b>` : ""}</p>
+  </div>`;
+  if (b.error) h += `<div class="errbox">${esc(b.error)}</div>`;
+  if (b.done) h += `<div class="okbox">${esc(b.done)}</div>`;
+  const ready = (files.length || atts.length) && (target || b.name.trim());
+  h += `<div class="card ${ready ? "" : "dim"}"><h3 style="margin-top:0">2. Let AI build it</h3>
+    ${ready ? "" : `<p class="small muted">Add a subject name and at least one readable file first.</p>`}
+    <div class="two">
+      <div class="opt-card"><h4 style="margin-top:0">⚡ Automatic</h4>
+        <p class="small muted">The app sends your files to Claude and builds everything for you. Needs an Anthropic API key, which costs a little money per subject (usually a few cents to about a dollar, depending on how much material you have).</p>
+        ${key ? `<p class="small">🔑 API key saved <button class="link small" data-act="openSettings">change</button></p>` : `<label class="fl small">Anthropic API key<input type="password" id="bdKey" placeholder="sk-ant-…" autocomplete="off"></label><p class="small muted">Get one at console.anthropic.com. It's saved only in your account on this device.</p>`}
+        <label class="fl small">AI model<select id="bdModel">${MODELS.map(m => `<option value="${m[0]}" ${store.account.model === m[0] ? "selected" : ""}>${m[1]}</option>`).join("")}</select></label>
+        <button class="primary" data-act="bdAuto" ${ready && !b.busy ? "" : "disabled"}>${b.busy ? "Building…" : "Build my study tool"}</button>
+        ${b.log ? `<pre class="code small" id="bdLog" style="max-height:160px">${esc(b.log)}</pre>` : ""}
+      </div>
+      <div class="opt-card"><h4 style="margin-top:0">💬 Free: with Claude chat</h4>
+        <p class="small muted">Copy the instructions and your materials, paste them into a Claude chat, then paste Claude's answer back here.</p>
+        ${ready ? parts.map((c, i) => `<div class="row" style="margin:6px 0"><span class="small grow">${parts.length > 1 ? "Part " + (i + 1) + " of " + parts.length : "Instructions + materials"} <span class="muted">(${Math.round(c.files.reduce((s, f) => s + f.text.length, 0) / 1000)}k characters${c.att.length ? " + attach " + c.att.length + " file" + (c.att.length > 1 ? "s" : "") : ""})</span></span><button class="tiny" data-act="bdCopy" data-i="${i}">Copy</button><button class="tiny" data-act="bdDownload" data-i="${i}">Download .txt</button></div>`).join("") : ""}
+        <p class="small muted">If a part is too long to paste, download it and attach the .txt file to the chat instead.${parts.length > 1 ? " Do each part in the same chat, and paste all the answers below, one after another." : ""}</p>
+        ${atts.length ? `<div class="warnbox small">\ud83d\udcce Also attach these files to the chat yourself (open your zip in the Files app to find them): ${atts.map(a => esc(a.name.replace(/^.*\//, ""))).join(", ")}</div>` : ""}
+        <a class="small" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude in a new tab ↗</a>
+        <label class="fl small" style="margin-top:10px">Paste Claude's answer here<textarea id="bdReply" class="code" data-in="bdReply" style="min-height:140px" placeholder="@test ${esc(b.name || "Subject")}…">${esc(b.reply)}</textarea></label>
+        ${b.check ? (b.check.test ? `<div class="okbox small">✓ ${b.check.test.facts.length} facts in ${b.check.test.sections.length} sections${b.check.errors.length ? " (" + b.check.errors.length + " line(s) with problems will be skipped)" : ""}.</div>` : `<div class="errbox small">${esc(b.check.errors.slice(0, 5).join("\n"))}</div>`) : ""}
+        <div class="row"><button data-act="bdCheck" ${b.reply.trim() ? "" : "disabled"}>Check</button><button class="primary" data-act="bdCreate" ${b.reply.trim() ? "" : "disabled"}>${target ? "Add to subject" : "Create study tool"}</button></div>
+      </div>
+    </div></div>`;
+  return h;
+}
+function wireBuilder() {
+  wireDropMulti("bdDrop", "bdFile", async list => {
+    const b = S.build; b.reading = true; b.error = ""; b.done = ""; render();
+    for (const f of list) {
+      const u8 = new Uint8Array(await f.arrayBuffer());
+      b.files.push(...await extractFile(f.name, u8));
+    }
+    b.reading = false; render();
+  });
+}
+function wireDropMulti(dropId, fileId, onFiles) {
+  const drop = document.getElementById(dropId), file = document.getElementById(fileId);
+  if (!drop || !file) return;
+  file.addEventListener("change", () => onFiles([...file.files]));
+  ["dragenter", "dragover"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", ev => onFiles([...ev.dataTransfer.files]));
+}
+function finishBuild(packText) {
+  const b = S.build, target = b.mode === "add" && getTest(b.targetId);
+  let text = packText;
+  if (target) text = target.source.trim() + "\n\n# ---- Added " + new Date().toLocaleDateString() + " ----\n" + stripHeader(packText);
+  else {
+    const body = stripHeader(packText), r0 = parsePack(packText).test;
+    text = "@test " + b.name.trim() + "\n" + (r0 && r0.subject ? "@subject " + r0.subject + "\n" : "") + (r0 && r0.description ? "@description " + r0.description + "\n" : "") + body;
+  }
+  const r = parsePack(text);
+  if (!r.test) { b.error = "The AI's answer couldn't be turned into a study tool:\n" + r.errors.slice(0, 5).join("\n"); render(); return; }
+  if (!target && getTest(r.test.id)) { b.error = "You already have a subject called “" + r.test.title + "”. Change the name, or use “Add files” on that subject."; render(); return; }
+  saveImportedText(text);
+  S.flash = (target ? "Added to “" : "Created “") + r.test.title + "”: " + r.test.facts.length + " facts in " + r.test.sections.length + " sections." + (r.errors.length ? " (" + r.errors.length + " line(s) the AI got wrong were skipped.)" : "") + " Check Study notes to see everything it found.";
+  S.build = null; S.view = "home"; render(); S.flash = "";
+}
+Object.assign(act, {
+  openBuilder(el) { newBuild(el && el.dataset.mode, el && el.dataset.id); S.view = "builder"; render(); },
+  bdRemove(el) { S.build.files.splice(+el.dataset.i, 1); render(); },
+  bdCopy(el) {
+    const b = S.build, parts = buildParts(), i = +el.dataset.i, t = b.mode === "add" && getTest(b.targetId);
+    copyText(buildPrompt(b, parts[i].files, i + 1, parts.length, t ? t.sections : null, parts[i].att), el);
+  },
+  bdDownload(el) {
+    const b = S.build, parts = buildParts(), i = +el.dataset.i, t = b.mode === "add" && getTest(b.targetId);
+    download(buildPrompt(b, parts[i].files, i + 1, parts.length, t ? t.sections : null, parts[i].att), slug(b.name || "materials") + (parts.length > 1 ? "-part-" + (i + 1) : "") + ".txt");
+  },
+  bdCheck() { const b = S.build; b.check = parsePack(packFromReply(b.reply)); render(); },
+  bdCreate() {
+    const b = S.build;
+    const fenced = packFromReply(b.reply);
+    let parts = fenced.split(/^(?=\s*@test\b)/m).map(x => x.trim()).filter(x => /^@test\b/.test(x));
+    if (!parts.length && fenced.trim()) parts = ["@test " + (b.name || "Subject") + "\n" + fenced];
+    if (!parts.length) { b.error = "Paste Claude's answer first."; return render(); }
+    const merged = parts[0] + (parts.length > 1 ? "\n" + parts.slice(1).map(stripHeader).join("\n") : "");
+    finishBuild(merged.includes("@test") ? merged : "@test " + (b.name || "Subject") + "\n" + merged);
+  },
+  async bdAuto() {
+    const b = S.build, keyEl = document.getElementById("bdKey");
+    if (keyEl && keyEl.value.trim()) { store.account.apiKey = keyEl.value.trim(); }
+    store.account.model = document.getElementById("bdModel").value; saveStore();
+    const key = store.account.apiKey;
+    if (!key) { b.error = "Enter your Anthropic API key first, or use the free copy-and-paste option."; return render(); }
+    const chunks = buildParts(), t = b.mode === "add" && getTest(b.targetId);
+    b.busy = true; b.error = ""; b.done = ""; b.log = "Starting…"; render();
+    const outs = [];
+    try {
+      for (let i = 0; i < chunks.length; i++) {
+        const c = chunks[i], text = buildPrompt(b, c.files, i + 1, chunks.length, t ? t.sections : null, c.att);
+        const prompt = c.att.length ? [...c.att.map(a => a.mime === "application/pdf" ? {type: "document", source: {type: "base64", media_type: a.mime, data: u8b64(a.data)}, title: a.name.replace(/^.*\//, "")} : {type: "image", source: {type: "base64", media_type: a.mime, data: u8b64(a.data)}}), {type: "text", text}] : text;
+        b.log = (chunks.length > 1 ? "Part " + (i + 1) + " of " + chunks.length + ": " : "") + "AI is reading your materials…";
+        const lg = document.getElementById("bdLog"); if (lg) lg.textContent = b.log; else render();
+        const reply = await callClaude(key, store.account.model, prompt, txt => {
+          const lines = txt.split("\n").length;
+          b.log = (chunks.length > 1 ? "Part " + (i + 1) + " of " + chunks.length + ": " : "") + "writing… " + lines + " lines so far\n" + txt.split("\n").slice(-6).join("\n");
+          const el = document.getElementById("bdLog"); if (el) el.textContent = b.log;
+        });
+        outs.push(packFromReply(reply));
+      }
+    } catch (e) { b.busy = false; b.error = e.message; b.log = ""; return render(); }
+    b.busy = false;
+    const merged = outs[0] + (outs.length > 1 ? "\n" + outs.slice(1).map(stripHeader).join("\n") : "");
+    finishBuild(merged);
+  }
+});
+
+/* ================================================================== progress over time */
+function factLabel(f) {
+  if (f.kind === "term") return f.term;
+  if (f.kind === "row") return f.table.rows[f.row][0] + " (" + f.table.title + ")";
+  if (f.kind === "order") return f.title;
+  if (f.kind === "group") return f.item + " → " + f.group.name;
+  return f.q.prompt.split("\n")[0].slice(0, 90);
+}
+function snapshotMastery(t) {
+  const st = statsFor(t.id), d = dkey(new Date()), m = pct(mastery(t));
+  st.mh = st.mh || [];
+  const last = st.mh[st.mh.length - 1];
+  if (last && last.d === d) last.m = m; else st.mh.push({d, m});
+  st.mh = st.mh.slice(-180);
+}
+function readiness(e) {
+  const t = e.testId && getTest(e.testId); if (!t) return null;
+  const p = plan(), needed = sessionsNeeded(e), done = (p.done[e.id] || []).length, st = statsFor(t.id);
+  const know = t.facts.length ? t.facts.reduce((sum, f) => { const q = st.q[f.id]; return sum + (!q ? 0 : q.streak >= 3 ? 1 : q.streak >= 1 ? 0.6 : 0.1); }, 0) / t.facts.length : 0;
+  return Math.round(100 * (0.85 * know + 0.15 * Math.min(1, done / Math.max(1, needed))));
+}
+function lineChart(series, opts) {
+  const W = 640, H = 200, L = 34, R = 10, T = 10, B = 26;
+  const all = series.flatMap(s => s.pts);
+  if (!all.length) return `<p class="small muted">No data yet. Take a practice test to start your chart.</p>`;
+  let x0 = Math.min(...all.map(p => p.x)), x1 = Math.max(...all.map(p => p.x)); if (x1 === x0) { x0 -= 86400000; x1 += 86400000; }
+  const X = x => L + (x - x0) / (x1 - x0) * (W - L - R), Y = y => T + (1 - y / 100) * (H - T - B);
+  let g = "";
+  [0, 25, 50, 75, 100].forEach(v => g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="10" fill="var(--muted)">${v}%</text>`);
+  const fmt = x => new Date(x).toLocaleDateString(undefined, {month: "short", day: "numeric"});
+  g += `<text x="${L}" y="${H - 6}" font-size="10" fill="var(--muted)">${fmt(x0)}</text><text x="${W - R}" y="${H - 6}" font-size="10" text-anchor="end" fill="var(--muted)">${fmt(x1)}</text>`;
+  series.forEach(s => {
+    if (!s.pts.length) return;
+    const d = s.pts.map((p, i) => (i ? "L" : "M") + X(p.x).toFixed(1) + " " + Y(p.y).toFixed(1)).join(" ");
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round"/>` + s.pts.map(p => `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="3.5" fill="${s.color}"><title>${esc(s.name)}: ${p.y}% (${fmt(p.x)})</title></circle>`).join("");
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(opts && opts.label || "chart")}">${g}</svg>
+    <div class="legend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>`;
+}
+function studyMinutes(st, sinceMs) { return Math.round((st.sessions || []).filter(s => s.at >= (sinceMs || 0)).reduce((m, s) => m + (s.dur || 0), 0) / 60000); }
+function dayStreak() {
+  const days = new Set(); Object.values(store.stats).forEach(st => (st.sessions || []).forEach(s => days.add(dkey(new Date(s.at)))));
+  let k = dkey(new Date()), n = 0; if (!days.has(k)) k = addDays(k, -1);
+  while (days.has(k)) { n++; k = addDays(k, -1); }
+  return {streak: n, days: days.size};
+}
+function viewProgress() {
+  const weekAgo = Date.now() - 7 * 86400000, ds = dayStreak();
+  const totalWeek = Object.values(store.stats).reduce((m, st) => m + studyMinutes(st, weekAgo), 0);
+  let h = `<h1>Progress</h1><div class="stats big-stats">
+      <div class="stat"><b>${ds.streak}</b><span class="small muted">day streak</span></div>
+      <div class="stat"><b>${totalWeek}</b><span class="small muted">minutes studied this week</span></div>
+      <div class="stat"><b>${ds.days}</b><span class="small muted">days studied in total</span></div></div>`;
+  if (!S.tests.length) return h + `<div class="card"><p class="muted">Build a study tool and take a few practice tests. Your progress will show up here.</p><button class="primary" data-act="openBuilder">Build a study tool</button></div>`;
+  const sel = getTest(S.progressId) || S.tests[0]; S.progressId = sel.id;
+  h += `<div class="row">${S.tests.map(t => `<button class="${t === sel ? "primary" : ""}" data-act="progSel" data-id="${esc(t.id)}">${esc(t.title)}</button>`).join("")}</div>`;
+  const st = statsFor(sel.id);
+  const scores = (st.sessions || []).filter(s => s.mode !== "cards" && s.kind === "full").map(s => ({x: s.at, y: s.pct}));
+  const mh = (st.mh || []).map(m => ({x: parseDay(m.d).getTime() + 12 * 3600000, y: m.m}));
+  const counts = {m: 0, l: 0, n: 0}; sel.facts.forEach(f => { const s = st.q[f.id]; if (!s) counts.n++; else if (s.streak >= 3) counts.m++; else counts.l++; });
+  const exams = plan().exams.filter(e => e.testId === sel.id && examDate(e) > new Date());
+  h += `<div class="card"><h2>${esc(sel.title)}</h2>
+    <div class="stats"><div class="stat"><b>${pct(mastery(sel))}%</b><span class="small muted">mastered</span></div>
+      <div class="stat"><b>${counts.m}</b><span class="small muted">facts mastered</span></div>
+      <div class="stat"><b>${counts.l}</b><span class="small muted">still learning</span></div>
+      <div class="stat"><b>${counts.n}</b><span class="small muted">not tried yet</span></div>
+      <div class="stat"><b>${studyMinutes(st)}</b><span class="small muted">minutes studied</span></div>
+      ${exams.map(e => `<div class="stat"><b>${readiness(e)}%</b><span class="small muted">ready for ${esc(e.title)} (${untilText(e)})</span></div>`).join("")}</div>
+    <h3>Over time</h3>${lineChart([{name: "Practice test scores", color: "var(--accent)", pts: scores}, {name: "Mastery", color: "var(--good)", pts: mh}], {label: "Scores and mastery over time"})}
+    <h3>By section</h3>${sel.sections.map(sec => {
+      const fs = sel.facts.filter(f => f.section === sec); if (!fs.length) return "";
+      const m = fs.filter(f => isMastered(st, f.id)).length, l = fs.filter(f => st.q[f.id] && !isMastered(st, f.id)).length, n = fs.length;
+      return `<div class="secrow"><span class="small">${esc(sec)}</span><div class="stack"><i style="width:${m / n * 100}%;background:var(--good)"></i><i style="width:${l / n * 100}%;background:var(--warn)"></i></div><b class="small" style="text-align:right">${pct(m / n)}%</b></div>`;
+    }).join("")}
+    <div class="legend"><span><i style="background:var(--good)"></i>Mastered</span><span><i style="background:var(--warn)"></i>Learning</span><span><i style="background:var(--line)"></i>Not tried</span></div>`;
+  const weak = sel.facts.filter(f => st.q[f.id] && st.q[f.id].missed).sort((a, b) => (st.q[b.id].missed - st.q[b.id].streak) - (st.q[a.id].missed - st.q[a.id].streak)).slice(0, 10);
+  if (weak.length) h += `<h3>Missed most often</h3><ol class="small">${weak.map(f => `<li>${esc(factLabel(f))} <span class="muted">(missed ${st.q[f.id].missed}×, ${st.q[f.id].streak} right in a row now)</span></li>`).join("")}</ol>
+    <button data-act="quickWeak" data-id="${esc(sel.id)}">Drill my weak spots</button>`;
+  return h + `</div>`;
+}
+Object.assign(act, { openProgress(el) { if (el && el.dataset.id) S.progressId = el.dataset.id; S.view = "progress"; render(); }, progSel(el) { S.progressId = el.dataset.id; S.keepScroll = true; render(); S.keepScroll = false; } });
+
+/* ================================================================== settings, backup */
+function viewSettings() {
+  const acc = readAccounts().users[currentUser.toLowerCase()] || {};
+  const key = store.account.apiKey;
+  return `<h1>Settings</h1>${S.flash ? `<div class="flash">${esc(S.flash)}</div>` : ""}${S.setMsg ? `<div class="errbox">${esc(S.setMsg)}</div>` : ""}
+  <div class="card"><h2>Your account</h2><p>Signed in as <b>${esc(currentUser)}</b>${acc.created ? ` <span class="muted small">· created ${new Date(acc.created).toLocaleDateString()}</span>` : ""}</p>
+    <p class="small muted">Your account is saved on this device only. To use it on another device, download a backup here and restore it there.</p>
+    <h3>Change password</h3><div class="form-grid">
+      <label>Current password<input type="password" id="cpOld" autocomplete="current-password"></label>
+      <label>New password<input type="password" id="cpNew" autocomplete="new-password"></label>
+      <label>New password again<input type="password" id="cpNew2" autocomplete="new-password"></label></div>
+    <div class="actions"><button data-act="changePw">Change password</button></div></div>
+  <div class="card"><h2>Backup</h2><p class="small muted">A backup file has all your subjects, progress, exams and plan. Save it somewhere safe (like Google Drive). If your browser data ever gets cleared, or you get a new Chromebook, restore it after signing in.</p>
+    <div class="row"><button class="primary" data-act="backup">Download backup</button>
+      <label class="btnlike">Restore from backup…<input type="file" id="restoreFile" accept=".json,application/json" style="display:none"></label></div>
+    ${store.account.lastBackup ? `<p class="small muted">Last backup: ${new Date(store.account.lastBackup).toLocaleString()}</p>` : `<p class="small muted">You haven't made a backup yet.</p>`}</div>
+  <div class="card"><h2>AI</h2><p class="small muted">Needed only for automatic building. Without one, you can still build study tools for free by copying and pasting with Claude chat.</p>
+    <label class="fl">Anthropic API key<input type="password" id="setKey" value="${esc(key || "")}" placeholder="sk-ant-…" autocomplete="off"></label>
+    <div class="actions">${key ? `<button class="danger" data-act="clearKey">Remove key</button>` : ""}<button data-act="saveKey">Save key</button></div></div>
+  <div class="card"><h2>Study hours</h2><p class="small muted">Studying is off from ${quietText(plan().settings)}. Change this and other planner settings in the planner.</p><button data-act="openPlanner">Planner settings</button></div>
+  <div class="card"><h2>Delete account</h2><p class="small muted">Permanently deletes your account and everything in it from this device. Download a backup first if you might want it later.</p>
+    <div class="row"><input type="password" id="delPw" placeholder="Your password" style="max-width:240px"><button class="danger" data-act="deleteAccount">Delete my account</button></div></div>`;
+}
+function wireSettings() {
+  const f = document.getElementById("restoreFile"); if (!f) return;
+  f.addEventListener("change", () => {
+    const file = f.files[0]; if (!file) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const d = JSON.parse(String(r.result));
+        if (!d || d.app !== "study-studio" || !d.data) throw new Error("not a Study Studio backup");
+        const keepKey = store.account.apiKey;
+        store = d.data; store.imported = store.imported || []; store.stats = store.stats || {}; store.account = store.account || {};
+        if (keepKey && !store.account.apiKey) store.account.apiKey = keepKey;
+        saveStore(); plan(); loadTests();
+        S.setMsg = ""; S.flash = "Restored the backup from " + new Date(d.at).toLocaleString() + " (" + store.imported.length + " subjects)."; render(); S.flash = "";
+      } catch (e) { S.setMsg = "That file couldn't be restored: " + e.message + "."; render(); }
+    };
+    r.readAsText(file);
+  });
+}
+Object.assign(act, {
+  openSettings() { S.view = "settings"; S.setMsg = ""; render(); },
+  backup() {
+    store.account.lastBackup = Date.now(); saveStore();
+    const data = JSON.parse(JSON.stringify(store)); delete data.account.apiKey;
+    download(JSON.stringify({app: "study-studio", version: 1, user: currentUser, at: Date.now(), data}, null, 1), "study-studio-backup-" + currentUser + "-" + dkey(new Date()) + ".json", "application/json");
+    S.keepScroll = true; render(); S.keepScroll = false;
+  },
+  saveKey() { store.account.apiKey = document.getElementById("setKey").value.trim(); saveStore(); S.flash = "API key saved."; S.keepScroll = true; render(); S.keepScroll = false; S.flash = ""; },
+  clearKey() { delete store.account.apiKey; saveStore(); S.flash = "API key removed."; render(); S.flash = ""; },
+  async changePw() {
+    const a = readAccounts(), acc = a.users[currentUser.toLowerCase()];
+    const o = document.getElementById("cpOld").value, n = document.getElementById("cpNew").value, n2 = document.getElementById("cpNew2").value;
+    const h = await hashPassword(o, acc.salt, acc.algo).catch(e => ({hash: null}));
+    if (h.hash !== acc.hash) { S.setMsg = "Your current password isn't right."; return render(); }
+    if (n.length < 6) { S.setMsg = "Use a new password with at least 6 characters."; return render(); }
+    if (n !== n2) { S.setMsg = "The new passwords don't match."; return render(); }
+    const salt = randSalt(), nh = await hashPassword(n, salt);
+    Object.assign(acc, {salt, algo: nh.algo, hash: nh.hash}); writeAccounts(a);
+    S.setMsg = ""; S.flash = "Password changed."; render(); S.flash = "";
+  },
+  async deleteAccount() {
+    const a = readAccounts(), acc = a.users[currentUser.toLowerCase()];
+    const h = await hashPassword(document.getElementById("delPw").value, acc.salt, acc.algo).catch(() => ({hash: null}));
+    if (h.hash !== acc.hash) { S.setMsg = "Enter your password to delete your account."; return render(); }
+    if (S.confirmDel !== "account") { S.confirmDel = "account"; S.setMsg = "Are you sure? Click “Delete my account” again to delete everything permanently."; return render(); }
+    delete a.users[currentUser.toLowerCase()]; writeAccounts(a);
+    try { localStorage.removeItem(DATA_PREFIX + currentUser.toLowerCase()); } catch (e) {}
+    S.confirmDel = null; act.logout();
+  }
+});
+
+/* ================================================================== app shell */
+function navBar() {
+  const v = S.view, on = x => (x === v || (x === "home" && ["setup", "study", "edit", "import", "builder", "help"].includes(v))) ? "on" : "";
+  return `<nav class="topnav"><span class="brand">📚 Study Studio</span>
+    <button class="${on("home")}" data-act="home">Subjects</button><button class="${on("planner")}" data-act="openPlanner">Planner</button><button class="${on("progress")}" data-act="openProgress">Progress</button><button class="${on("settings")}" data-act="openSettings">Settings</button>
+    <span class="grow"></span>${S.installEvt ? `<button class="tiny primary" data-act="installApp">Install app</button>` : ""}<span class="small muted">${esc(currentUser)}</span><button class="tiny" data-act="logout">Log out</button></nav>`;
+}
+Object.assign(act, { async installApp() { const e = S.installEvt; if (!e) return; e.prompt(); try { await e.userChoice; } catch (x) {} S.installEvt = null; render(); } });
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.installEvt = e; if (currentUser && S.view !== "quiz") render(); });
+window.addEventListener("appinstalled", () => { S.installEvt = null; });
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* ================================================================== events */
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act]");
+  if (!el || el.disabled) return;
+  if (el.tagName === "INPUT" && el.type === "checkbox") { act[el.dataset.act](el); return; }
+  e.preventDefault();
+  if (act[el.dataset.act]) act[el.dataset.act](el);
+});
+document.addEventListener("input", e => {
+  const k = e.target.dataset && e.target.dataset.in;
+  if (k === "resp" && S.quiz) S.quiz.items[S.quiz.idx].resp = e.target.value;
+  if (k === "import") S.importText = e.target.value;
+  if (k === "edit") S.editText = e.target.value;
+  if (k && k.startsWith("bd") && S.build) {
+    const map = {bdName: "name", bdNotes: "notes", bdPaste: "pasted", bdReply: "reply"}; S.build[map[k]] = e.target.value;
+    if (k !== "bdNotes") { clearTimeout(S.bdT); S.bdT = setTimeout(() => { const id = e.target.id, el0 = document.getElementById(id); if (!el0) return; const pos = el0.selectionStart; S.keepScroll = true; render(); S.keepScroll = false; const el = document.getElementById(id); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (x) {} } }, 700); }
+  }
+  if (k === "study") { S.studyQ = e.target.value; const t = getTest(S.testId); const b = document.getElementById("studyBody"); if (b && t) b.innerHTML = studyBody(t); }
+});
+document.addEventListener("keydown", e => {
+  if (S.view === "login" && e.key === "Enter") { e.preventDefault(); act[S.authMode === "create" ? "createAccount" : "signIn"](); return; }
+  if (S.view !== "quiz" || !S.quiz || e.altKey || e.metaKey) return;
+  const tag = e.target.tagName, Z = S.quiz, it = Z.items[Z.idx];
+  if (tag === "TEXTAREA") { if (e.key === "Enter" && e.ctrlKey) { e.preventDefault(); primaryAction(); } return; }
+  if (tag === "INPUT") { if (e.key === "Enter") { e.preventDefault(); primaryAction(); } return; }
+  if (e.ctrlKey) return;
+  if (it.q.type === "card") {
+    if (!it.revealed && (e.key === " " || e.key === "Enter")) { e.preventDefault(); act.reveal(); }
+    else if (it.revealed && (e.key === "1" || e.key.toLowerCase() === "k")) act.selfGrade({dataset: {v: "1"}});
+    else if (it.revealed && (e.key === "2" || e.key.toLowerCase() === "d")) act.selfGrade({dataset: {v: "0"}});
+    return;
+  }
+  if (e.key === "Enter") {
+    if (e.target.closest && e.target.closest("button") && e.target.id !== "primary") return;
+    e.preventDefault(); primaryAction(); return;
+  }
+  if (Z.mode === "exam" && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { act.go({dataset: {i: Z.idx + (e.key === "ArrowRight" ? 1 : -1)}}); return; }
+  if (it.q.type === "mc" && !(Z.mode !== "exam" && it.done)) {
+    let k = "ABCDEFGH".indexOf(e.key.toUpperCase());
+    if (k < 0 && /^[1-8]$/.test(e.key)) k = +e.key - 1;
+    if (k >= 0 && k < it.order.length) act.pick({dataset: {ci: it.order[k]}});
+  }
+});
+
+(function start() {
+  let u = null;
+  try { u = localStorage.getItem("studyStudio.remember") || sessionStorage.getItem("studyStudio.session"); } catch (e) {}
+  const acc = u && readAccounts().users[u.toLowerCase()];
+  if (acc) login(acc.username, !!localStorage.getItem("studyStudio.remember")); else render();
+})();
+</script>
+</body>
+</html>
