@@ -196,6 +196,11 @@ dl.terms{margin:4px 0 12px} dl.terms dt{font-weight:700;margin-top:8px} dl.terms
 .exam-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}
 .exam-row.past{opacity:.55}
 @media (max-width:560px){ .ag-item{flex-wrap:wrap} .ag-item .ag-time{width:auto} }
+.mlist{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;display:flex;flex-direction:column;gap:6px}
+.mrows{display:flex;flex-direction:column;gap:8px}
+.mrow{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.mrow select{width:auto;min-width:70px}
+.mrow.right{border-color:var(--good);background:var(--good-bg)} .mrow.wrong{border-color:var(--bad);background:var(--bad-bg)}
 .topnav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0 14px;border-bottom:1px solid var(--line);margin-bottom:10px}
 .topnav .brand{font-weight:800;margin-right:10px}
 .topnav button{border:none;background:none;padding:7px 12px}
@@ -528,6 +533,28 @@ function tfQ(statement, isTrue, explanation) {
   return {type: "mc", prompt: "True or false?\n" + statement, choices: [{text: "True", correct: isTrue}, {text: "False", correct: !isTrue}], explanation, correctCount: 1, fixedOrder: true};
 }
 function typeQ(prompt, answers, explanation) { return {type: "short", prompt, answers, explanation}; }
+const STOP = new Set("the a an and or of to in on for with by from that this these those is are was were be been as at it its into than then their there which who whom what when where how also can has have had not but all any each other some such only very more most less used uses using made make makes".split(" "));
+function contentWords(text) { return (String(text).match(/[A-Za-z][A-Za-z'\u2019-]{3,}/g) || []).filter(w => !STOP.has(w.toLowerCase())); }
+/* blank out one important word of a definition, so the student has to know the idea, not recognize the sentence */
+function clozeOf(text, avoid) {
+  const av = new Set(norm(avoid || "").split(" "));
+  const cands = [...new Set(contentWords(text))].filter(w => w.length >= 4 && !av.has(norm(w)) && !av.has(norm(w).replace(/s$/, "")));
+  if (!cands.length) return null;
+  cands.sort((a, b) => b.length - a.length);
+  const w = pick(cands.slice(0, Math.min(4, cands.length)));
+  const re = new RegExp("(^|[^A-Za-z])" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![A-Za-z])");
+  return {word: w, text: text.replace(re, (m, pre) => pre + "_____")};
+}
+function clozeDistractors(word, pool, own) {
+  const ownSet = new Set(contentWords(own).map(x => x.toLowerCase()));
+  const all = [...new Set(pool.flatMap(contentWords))].filter(x => !ownSet.has(x.toLowerCase()) && Math.abs(x.length - word.length) <= 4);
+  return shuffle(all).slice(0, 8);
+}
+function matchQ(prompt, pairs, explanation) {
+  const ps = uniqBy(uniqBy(pairs, p => ckey(p.left)), p => ckey(p.right));
+  if (ps.length < 3) return null;
+  return {type: "match", prompt, pairs: ps.slice(0, 5), explanation: explanation || ps.slice(0, 5).map(p => p.left + " \u2192 " + p.right).join("\n")};
+}
 const shortEnough = s => s.length <= 32 && s.split(/\s+/).length <= 4 && !/[(),;]/.test(s);
 
 function makeCtx(test) {
@@ -551,6 +578,15 @@ const GEN = {
       ["mc", () => mcQ("What does “" + f.term + "” mean?", f.def, pool.map(x => x.def), expl)],
       ["type", () => typeQ("Type the term that matches this definition:\n“" + f.def + "”", [f.term, ...f.aliases], expl)],
       ["tf", () => { const t = !other || Math.random() < 0.5; return tfQ("“" + f.term + "” means: " + (t ? f.def : other.def), t, expl + (t ? "" : "\n(The definition shown belongs to “" + other.term + "”.)")); }]
+      ,["mc", () => { const c = clozeOf(f.def, f.term + " " + f.aliases.join(" ")); if (!c) return null; return mcQ("Fill in the blank:\n" + f.term + ": " + c.text, c.word, clozeDistractors(c.word, pool.map(x => x.def), f.def), expl); }]
+      ,["type", () => { const c = clozeOf(f.def, f.term + " " + f.aliases.join(" ")); if (!c) return null; return typeQ("Fill in the missing word:\n" + f.term + ": " + c.text, [c.word], expl); }]
+      ,["mc", () => {
+        if (pool.length < 3) return null;
+        const o = shuffle(pool).slice(0, 3);
+        const wrong = [o[0].term + ": " + o[1].def, o[1].term + ": " + o[2].def, o[2].term + ": " + (Math.random() < 0.5 ? f.def : o[0].def)];
+        return mcQ("Which statement is correct?", f.term + ": " + f.def, wrong, expl);
+      }]
+      ,["multi", () => pool.length < 3 ? null : matchQ("Match each term to its definition.", [f, ...shuffle(pool).slice(0, 3)].map(x => ({left: x.term, right: x.def})))]
     ];
   },
   row(f, test) {
@@ -570,6 +606,34 @@ const GEN = {
       ["mc", () => unique ? mcQ(revPrompt, name, others.map(x => x[0]), summary) : null],
       ["type", () => shortEnough(v) ? typeQ(fwdPrompt, [v, ...v.split("/").map(s => s.trim()).filter(s => s && s !== v)], summary) : null],
       ["tf", () => { const tr = !wrongVal.length || Math.random() < 0.5; return tfQ(name + " — " + h.label + ": " + (tr ? v : pick(wrongVal)), tr, summary); }]
+      ,["mc", () => {
+        const uq = cols.filter(a => a !== c && !others.some(x => norm(x[a]) === norm(r[a])));
+        if (!uq.length) return null;
+        const a = pick(uq), ha = t.headers[a];
+        return mcQ("The " + ent.toLowerCase() + " with " + ha.label.toLowerCase().replace(/\?$/, "") + ": \u201c" + r[a] + "\u201d\n\u2192 What is its " + h.label.toLowerCase().replace(/\?$/, "") + "?", v, colVals, summary);
+      }]
+      ,["mc", () => {
+        const stmts = []; const used = new Set([r]);
+        for (const o of shuffle(others)) {
+          if (stmts.length >= 3) break;
+          const oc = pick(t.headers.map((x, i) => i).filter(i => i > 0 && !t.headers[i].noquiz && o[i]));
+          if (!oc) continue;
+          const wv = t.rows.filter(x => x !== o && x[oc] && norm(x[oc]) !== norm(o[oc]));
+          if (!wv.length) continue;
+          stmts.push(o[0] + " \u2014 " + t.headers[oc].label + ": " + pick(wv)[oc]);
+        }
+        return mcQ("Which statement is TRUE?", name + " \u2014 " + h.label + ": " + v, stmts, summary);
+      }]
+      ,["mc", () => {
+        if (!wrongVal.length) return null;
+        const trues = shuffle(others).slice(0, 3).map(o => { const oc = pick(t.headers.map((x, i) => i).filter(i => i > 0 && !t.headers[i].noquiz && o[i])); return oc ? o[0] + " \u2014 " + t.headers[oc].label + ": " + o[oc] : null; }).filter(Boolean);
+        return mcQ("Which statement is FALSE?", name + " \u2014 " + h.label + ": " + pick(wrongVal), trues, summary + "\n(The false statement mixed up the " + h.label.toLowerCase() + " of " + name + ".)");
+      }]
+      ,["multi", () => {
+        const rows = [r, ...shuffle(others).filter(o => o[c] && !others.filter(x => x !== o).concat([r]).some(x => norm(x[c]) === norm(o[c])))].slice(0, 4);
+        if (!unique) return null;
+        return matchQ("Match each " + ent.toLowerCase() + " to its " + h.label.toLowerCase() + ".", rows.map(x => ({left: x[0], right: x[c]})));
+      }]
     ];
   },
   order(f) {
@@ -592,6 +656,7 @@ const GEN = {
     }]);
     kinds.push(["type", () => { const k = rnd(n); return shortEnough(L[k]) ? typeQ(head + "What is step " + (k + 1) + " of " + n + "?", [L[k]], expl) : null; }]);
     kinds.push(["tf", () => { const i = rnd(n - 1), j = i + 1 + rnd(n - 1 - i), tr = Math.random() < 0.5; return tfQ("In “" + f.title + "”, “" + (tr ? L[i] : L[j]) + "” comes before “" + (tr ? L[j] : L[i]) + "”.", tr, expl); }]);
+    if (n >= 3) kinds.push(["mc", () => { const i = 1 + rnd(n - 2); return mcQ(head + "What comes between \u201c" + L[i - 1] + "\u201d and \u201c" + L[i + 1] + "\u201d?", L[i], L.filter((x, j) => j !== i && j !== i - 1 && j !== i + 1), expl); }]);
     return kinds;
   },
   group(f, test) {
@@ -615,12 +680,17 @@ const GEN = {
       }]);
       kinds.push(["tf", () => { const tr = Math.random() < 0.5; const o = pick(others); return tfQ("“" + x + "” is an example of: " + (tr ? g.name : o.name), tr, expl); }]);
     }
+    if (otherItems.length && g.items.length >= 2) kinds.push(["multi", () => multiQ("Select ALL that are in the same category as \u201c" + x + "\u201d.", shuffle(g.items.filter(i => i !== x)).slice(0, 3), shuffle(otherItems).slice(0, 3).map(p => p.it), expl)]);
+    if (fam.length >= 3) kinds.push(["multi", () => {
+      const gs = [g, ...shuffle(others)].slice(0, 4);
+      return matchQ("Match each example to its category.", gs.map((gg, k) => ({left: k === 0 ? x : pick(gg.items), right: gg.name})));
+    }]);
     return kinds;
   },
   q(f) {
     const base = f.q.template ? instantiate(f.q) : f.q;
     const qq = {...base, choices: base.choices.map(c => ({...c}))};
-    const style = qq.type === "free" ? "written" : qq.type === "short" ? "type" : qq.correctCount > 1 ? "multi" : "mc";
+    const style = qq.type === "free" ? "written" : f.q.template ? (qq.type === "short" ? "type" : "mc") : "fixed";
     return [[style, () => qq]];
   }
 };
@@ -678,6 +748,13 @@ function mastery(t) { const st = store.stats[t.id]; if (!st) return 0; return t.
 /* ================================================================== grading */
 function gradeItem(it) {
   const q = it.q;
+  if (q.type === "match") {
+    if (!Array.isArray(it.resp)) it.resp = q.pairs.map(() => "");
+    const n = q.pairs.length, filled = it.resp.filter(x => x !== "").length;
+    if (!filled) return {score: 0, status: "skipped"};
+    const right = it.resp.filter((x, i) => String(x) === String(i)).length;
+    return {score: right === n ? 1 : right / n, status: right === n ? "correct" : right ? "partial" : "wrong", note: right < n ? right + " of " + n + " matched correctly." : ""};
+  }
   if (q.type === "mc") {
     const r = it.resp || [];
     if (!r.length) return {score: 0, status: "skipped"};
@@ -706,12 +783,14 @@ function gradeItem(it) {
   return {score: it.self, status: it.self >= 1 ? "correct" : it.self > 0 ? "partial" : "wrong"};
 }
 function correctText(q) {
+  if (q.type === "match") return q.pairs.map(p => p.left + " \u2192 " + p.right).join("\n");
   if (q.type === "mc") return q.choices.filter(c => c.correct).map(c => c.text).join("  +  ");
   if (q.type === "short") return q.answers[0] + (q.answers.length > 1 ? "   (also accepted: " + q.answers.slice(1).join(", ") + ")" : "");
   return q.model;
 }
 function yourText(it) {
   const q = it.q;
+  if (q.type === "match") return q.pairs.map((p, i) => p.left + " \u2192 " + (it.resp[i] === "" ? "(blank)" : q.pairs[+it.resp[i]].right)).join("\n");
   if (q.type === "card") return it.self === 1 ? "Knew it" : it.self === 0 ? "Didn't know it" : "(skipped)";
   if (q.type === "mc") return (it.resp && it.resp.length) ? it.resp.map(i => q.choices[i].text).join("  +  ") : "(no answer)";
   return (it.resp || "").trim() || "(no answer)";
@@ -730,7 +809,8 @@ function weightedSample(items, weightFn, n) {
 }
 function buildQuestions(t, facts, n, styles, cards, focus) {
   const st = statsFor(t.id);
-  const weight = f => {
+  const weight = f => (f.kind === "q" && !f.q.template && f.q.type !== "free" ? 0.3 : 1) * baseWeight(f);
+  const baseWeight = f => {
     if (focus === "even") return 1;
     const s = st.q[f.id]; if (!s) return 2;
     if (isWeak(st, f.id)) return 5;
@@ -753,6 +833,7 @@ function startSession(test, questions, opts) {
   const items = questions.map(q => {
     let order = q.choices.map((_, i) => i);
     if (q.type === "mc" && !q.fixedOrder) order = shuffle(order);
+    if (q.type === "match") return {q, order: [], mopts: shuffle(q.pairs.map((_, i) => i)), resp: q.pairs.map(() => ""), done: false, result: null, self: null, revealed: false, flagged: false};
     return {q, order, resp: q.type === "mc" ? [] : "", done: false, result: null, self: null, revealed: false, flagged: false};
   });
   S.quiz = {testId: test.id, items, idx: 0, mode: opts.mode, kind: opts.kind || "full", start: Date.now(), limit: opts.timer ? opts.timer * 60 : 0, end: null, timerId: null, opts};
@@ -885,6 +966,7 @@ function viewSetup() {
   const weak = t.facts.filter(f => isWeak(st, f.id)).length;
   const unseen = t.facts.filter(f => !st.q[f.id]).length;
   const hasFree = t.facts.some(f => f.kind === "q" && f.q.type === "free");
+  const hasFixed = t.facts.some(f => f.kind === "q" && !f.q.template && f.q.type !== "free");
   return `<button class="link" data-act="home">← My subjects</button>
   <div class="card"><h2>${esc(t.title)}</h2>
     <h3>Sections</h3><div class="row small"><button class="tiny" data-act="secAll">Select all</button><button class="tiny" data-act="secNone">Clear</button></div><div class="chk">${secs}</div>
@@ -904,6 +986,7 @@ function viewSetup() {
       <label class="opt"><input type="checkbox" name="sty" value="tf" checked> True / false</label>
       <label class="opt"><input type="checkbox" name="sty" value="multi" checked> Select all &amp; put in order</label>
       ${hasFree ? `<label class="opt"><input type="checkbox" name="sty" value="written" checked> Written answers (self-graded)</label>` : ""}
+      ${hasFixed ? `<label class="opt"><input type="checkbox" name="sty" value="fixed" ${t.facts.filter(f => f.kind !== "q").length < 15 ? "checked" : ""}> The pack's fixed questions <span class="muted small">(same wording every time)</span></label>` : ""}
     </div>
     <h3>Length</h3>
     <div class="row"><input type="number" id="count" min="1" max="500" value="${Math.min(25, Math.max(5, t.facts.length))}" style="max-width:110px"><span class="small muted">questions</span>
@@ -918,7 +1001,7 @@ function viewQuiz() {
   const practice = Z.mode !== "exam";
   const locked = practice && it.done;
   const showFb = practice && it.done && q.type !== "free" && q.type !== "card";
-  const label = q.type === "card" ? "Flashcard" : q.type === "mc" ? (q.fixedOrder && q.choices.length === 2 && q.choices[0].text === "True" ? "True or false" : q.correctCount > 1 ? "Select ALL that apply" : "Multiple choice") : q.type === "short" ? "Type the answer" : "Written answer";
+  const label = q.type === "card" ? "Flashcard" : q.type === "match" ? "Matching" : q.type === "mc" ? (q.fixedOrder && q.choices.length === 2 && q.choices[0].text === "True" ? "True or false" : q.correctCount > 1 ? "Select ALL that apply" : "Multiple choice") : q.type === "short" ? "Type the answer" : "Written answer";
   let h = `<div class="topbar"><div><b>${esc(t ? t.title : "")}</b><div class="small muted">${esc(q.section)}${Z.kind !== "full" ? " · retry round" : ""}</div></div>
     <div class="row">${Z.limit ? `<span id="timer" class="timer">⏱ ${fmtTime(Z.limit - (Date.now() - Z.start) / 1000)}</span>` : ""}
     <button class="tiny" data-act="finish">${practice ? "End" : "Finish & grade"}</button></div></div>
@@ -936,7 +1019,15 @@ function viewQuiz() {
   }
 
   h += `<div class="prompt">${esc(q.prompt)}</div>`;
-  if (q.type === "mc") {
+  if (q.type === "match") {
+    h += `<div class="mlist">${it.mopts.map((pi, k) => `<div><b>${LETTERS[k]}.</b> ${esc(q.pairs[pi].right)}</div>`).join("")}</div>
+      <div class="mrows">${q.pairs.map((p, i) => {
+        const chosen = it.resp[i], ok = String(chosen) === String(i);
+        return `<div class="mrow ${showFb ? (ok ? "right" : "wrong") : ""}"><span class="grow">${esc(p.left)}</span>
+          <select data-mi="${i}" ${locked ? "disabled" : ""}><option value="">\u2013</option>${it.mopts.map((pi, k) => `<option value="${pi}" ${String(chosen) === String(pi) ? "selected" : ""}>${LETTERS[k]}</option>`).join("")}</select>
+          ${showFb && !ok ? `<span class="small">\u2192 ${LETTERS[it.mopts.indexOf(i)]}</span>` : ""}</div>`;
+      }).join("")}</div>`;
+  } else if (q.type === "mc") {
     h += `<div class="choices">` + it.order.map((ci, k) => {
       const ch = q.choices[ci], sel = it.resp.includes(ci);
       let cls = "choice" + (sel ? " sel" : "");
@@ -958,7 +1049,7 @@ function viewQuiz() {
   if (showFb) {
     const r = it.result, cls = r.status === "correct" ? "good" : r.status === "partial" ? "mid" : "bad";
     h += `<div class="fb ${cls}"><div class="verdict">${VERDICT[r.status]}</div>
-      ${r.status !== "correct" ? `<p><b>Answer:</b> ${esc(correctText(q))}</p>` : ""}
+      ${r.status !== "correct" && q.type !== "match" ? `<p><b>Answer:</b> ${esc(correctText(q))}</p>` : ""}
       ${r.note ? `<p class="small">${esc(r.note)}</p>` : ""}
       ${q.explanation ? `<p style="white-space:pre-wrap">${esc(q.explanation)}</p>` : ""}
       ${q.type === "short" && r.status === "wrong" ? `<button class="tiny" data-act="overrule">I was right; count it</button>` : ""}</div>`;
@@ -979,7 +1070,7 @@ function viewQuiz() {
   h += `</div>`;
   if (!practice) {
     h += `<div class="navgrid">` + Z.items.map((x, i) => {
-      const has = x.q.type === "mc" ? x.resp.length : (x.resp || "").trim();
+      const has = x.q.type === "match" ? x.resp.some(v => v !== "") : x.q.type === "mc" ? x.resp.length : (x.resp || "").trim();
       return `<button class="${has ? "done" : ""} ${i === Z.idx ? "cur" : ""} ${x.flagged ? "flag" : ""}" data-act="go" data-i="${i}" title="Question ${i + 1}">${x.flagged ? "⚑" : i + 1}</button>`;
     }).join("") + `</div><p class="small muted">Shaded = answered, ⚑ = flagged. Use <span class="kbd">←</span> <span class="kbd">→</span> to move around.</p>`;
   }
@@ -1209,7 +1300,7 @@ const act = {
     if (studyLocked()) return lockMessage();
     const t = getTest(el.dataset.id), st = statsFor(t.id); S.testId = t.id;
     const facts = t.facts.filter(f => isWeak(st, f.id));
-    const styles = {mc: true, type: true, tf: true, multi: true, written: true};
+    const styles = {mc: true, type: true, tf: true, multi: true, written: true, fixed: true};
     startSession(t, buildQuestions(t, facts, facts.length, styles, false, "even"), {mode: "practice", styles, kind: "retry"});
   },
   quickCards(el) {
@@ -1226,13 +1317,13 @@ const act = {
   },
   check() {
     const Z = S.quiz, it = Z.items[Z.idx];
-    const empty = it.q.type === "mc" ? !it.resp.length : !(it.resp || "").trim();
+    const empty = it.q.type === "match" ? !it.resp.some(v => v !== "") : it.q.type === "mc" ? !it.resp.length : !(it.resp || "").trim();
     if (empty) { const el = document.querySelector(".actions"); if (el && !document.getElementById("needAns")) el.insertAdjacentHTML("beforebegin", `<div id="needAns" class="warnbox small">Choose or type an answer first, or press Skip.</div>`); return; }
     it.result = gradeItem(it); it.done = true; render();
   },
   skip() {
     const Z = S.quiz, it = Z.items[Z.idx];
-    it.resp = it.q.type === "mc" ? [] : ""; it.self = null; it.result = {score: 0, status: "skipped"}; it.done = true; it.revealed = true;
+    it.resp = it.q.type === "match" ? it.q.pairs.map(() => "") : it.q.type === "mc" ? [] : ""; it.self = null; it.result = {score: 0, status: "skipped"}; it.done = true; it.revealed = true;
     act.next();
   },
   next() { const Z = S.quiz; if (Z.idx < Z.items.length - 1) { Z.idx++; render(); } else finishQuiz(); },
@@ -1251,7 +1342,7 @@ const act = {
   overrule() { const it = S.quiz.items[S.quiz.idx]; it.result = {score: 1, status: "correct", note: "You marked this one correct yourself."}; render(); },
   finish() {
     const Z = S.quiz;
-    const open = Z.items.filter(it => Z.mode !== "exam" ? !it.done : (it.q.type === "mc" ? !it.resp.length : !(it.resp || "").trim())).length;
+    const open = Z.items.filter(it => Z.mode !== "exam" ? !it.done : (it.q.type === "match" ? !it.resp.some(v => v !== "") : it.q.type === "mc" ? !it.resp.length : !(it.resp || "").trim())).length;
     const btn = document.querySelector('[data-act="finish"]');
     if (open && !Z.confirmFinish) { Z.confirmFinish = true; if (btn) btn.textContent = open + " left. Click again to finish"; return; }
     Z.confirmFinish = false; finishQuiz();
@@ -1264,7 +1355,7 @@ const act = {
     const ids = new Set(Z.items.filter(it => it.result.score < 1).map(it => it.q.fid));
     const facts = t.facts.filter(f => ids.has(f.id));
     const cards = Z.mode === "cards";
-    const styles = Z.opts.styles || {mc: true, type: true, tf: true, multi: true, written: true};
+    const styles = Object.assign({mc: true, type: true, tf: true, multi: true, written: true}, Z.opts.styles || {}, {fixed: true});
     startSession(t, buildQuestions(t, facts, facts.length, styles, cards, "even"), {...Z.opts, timer: 0, kind: "retry"});
   },
   again() { const Z = S.quiz; if (Z && Z.mode === "cards") act.quickCards({dataset: {id: Z.testId}}); else { S.view = "setup"; render(); } },
@@ -1613,7 +1704,7 @@ Object.assign(act, {
   planStart(el) {
     if (studyLocked()) return lockMessage();
     const e = plan().exams.find(x => x.id === el.dataset.exam), t = e && getTest(e.testId); if (!t) return;
-    const kind = el.dataset.kind, s = plan().settings, styles = {mc: true, type: true, tf: true, multi: true, written: true};
+    const kind = el.dataset.kind, s = plan().settings, styles = {mc: true, type: true, tf: true, multi: true, written: true, fixed: t.facts.filter(f => f.kind !== "q").length < 15};
     S.testId = t.id;
     const n = kind === "final" ? Math.min(40, Math.max(15, Math.round(s.sessionLen * 0.9))) : kind === "mixed" ? 20 : 15;
     const qs = buildQuestions(t, t.facts, n, styles, false, "smart");
@@ -1950,10 +2041,6 @@ const FORMAT_SPEC = `KNOWLEDGE PACK FORMAT (one instruction per line):
 @group Family > Category B: item; item; item
 ? Free-response question
 > Model answer line (the student self-grades against it)
-? Multiple-choice question
-+ correct choice
-- wrong choice
-! Explanation
 ? Number question with {a:2..9} and {b:10..20 step 2}: what is a × b?
 = {a*b}
 ! {a} × {b} = {a*b}
@@ -1971,7 +2058,8 @@ WHAT TO DO
 - Organize it into @section blocks by unit or topic. Use the materials' own unit and chapter names when they have them.
 - Put most of the information into facts: * terms, @table (anything with several properties, such as organelles and their functions, characters and their traits, or events with dates and causes), @order (steps, timelines, cycles) and @group families (classification and examples). Add @note lines for rules, formulas and key ideas.
 - Write every definition and table cell so it makes sense on its own. Give tables at least 3 rows.
-- Add 1–2 free-response "?" questions with ">" model answers per section, and number templates for any calculations.
+- Do NOT write multiple-choice, true/false or fill-in questions: the app writes those itself from the facts, in new ways each time. The only "?" questions allowed are 1–2 free-response questions with ">" model answers per section (explain, compare, describe a process) and number templates for calculations.
+- If the materials include practice tests or worksheets, turn the information they test into facts instead of copying the questions.
 - Only include information from the materials, plus standard background knowledge needed to explain it. Don't invent class-specific details.
 - Plain text only. Use Unicode for formulas (C₆H₁₂O₆, H⁺, →, ×, °C).
 ${b.notes ? "\nNOTES FROM THE STUDENT: " + b.notes + "\n" : ""}${parts > 1 ? `\nThese materials are PART ${part} OF ${parts}. Cover only what is in this part; the other parts are handled separately.\n` : ""}${existingSections && existingSections.length ? `\nThe subject already has these sections. Reuse these exact names when the new material fits one: ${existingSections.join("; ")}\n` : ""}
@@ -2349,6 +2437,10 @@ document.addEventListener("click", e => {
   if (el.tagName === "INPUT" && el.type === "checkbox") { act[el.dataset.act](el); return; }
   e.preventDefault();
   if (act[el.dataset.act]) act[el.dataset.act](el);
+});
+document.addEventListener("change", e => {
+  const mi = e.target.dataset && e.target.dataset.mi;
+  if (mi != null && S.quiz) { const it = S.quiz.items[S.quiz.idx]; it.resp[+mi] = e.target.value; if (S.quiz.mode === "exam") { const nb = document.querySelector(".navgrid .cur"); if (nb) nb.classList.add("done"); } }
 });
 document.addEventListener("input", e => {
   const k = e.target.dataset && e.target.dataset.in;
